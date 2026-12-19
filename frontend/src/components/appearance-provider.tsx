@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getAppearancePreferences, updateAppearancePreferences, type AppearancePreferences } from "../lib/api/auth";
+import { isAccessTokenExpired } from "../lib/session-refresh-logic";
 
 export type Appearance = Pick<AppearancePreferences, "themeMode" | "themeColor" | "fontFamily" | "lighterSidebar">;
 
@@ -78,12 +79,17 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true;
     const token = localStorage.getItem("workdrive_access_token");
-    if (!token) { setReady(true); return; }
+    // A stale/expired token must not fire authenticated requests from public
+    // pages (and a sync throw here crashed the whole page into the error
+    // boundary for anyone holding an old token).
+    if (!token || isAccessTokenExpired(token)) { setReady(true); return; }
+    try {
     getAppearancePreferences().then((remote) => {
       if (!live) return;
       setState({ themeMode: remote.themeMode, themeColor: remote.themeColor, fontFamily: remote.fontFamily, lighterSidebar: remote.lighterSidebar });
       setReady(true);
     }).catch(() => { if (live) setReady(true); });
+    } catch { setReady(true); }
     return () => { live = false; };
   }, []);
 

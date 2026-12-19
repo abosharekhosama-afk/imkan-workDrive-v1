@@ -5,7 +5,11 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body {
-  overflow-x: hidden;
+  /* clip, not hidden: overflow-x:hidden on html+body (with h-full) turns the
+     root into a clipped scroll container — overflow-y computes to hidden and
+     long public pages cannot scroll at all. clip prevents horizontal scroll
+     without creating a scroll container. */
+  overflow-x: clip;
   max-width: 100vw;
 }
 
@@ -4574,35 +4578,73 @@ html[data-theme="dark"] .zoho-admin-input{background:var(--wd-bg);color:var(--wd
   .imkan-modal-surface.imkan-transfer-modal{width:calc(100vw - 16px);max-height:94vh}
 }
 
-.wd-auth-page{min-height:100vh;display:grid;place-items:center;padding:32px 16px;background:var(--wd-canvas,#f3f5f7)}
-.wd-auth-card{width:min(460px,100%);background:var(--wd-bg,#fff);border:1px solid var(--wd-line,#e4e7ea);border-radius:16px;padding:36px 40px 28px;box-shadow:0 18px 50px color-mix(in srgb, var(--wd-text,#1c1e21) 8%, transparent)}
-.wd-auth-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px;color:var(--imkan-color-primary,#00a884);font-size:13px;font-weight:700;letter-spacing:.08em}
-.wd-auth-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--imkan-color-primary,#00a884);color:#fff;font-weight:800}
-.wd-auth-card h1{margin:0;text-align:center;font-size:26px;line-height:1.25;font-weight:650;color:var(--wd-text,#1c1e21)}
-.wd-auth-sub{margin:8px 0 0;text-align:center;color:var(--wd-muted,#5f6368);font-size:13px;line-height:1.5}
-.wd-auth-form{display:grid;gap:14px;margin-top:22px}
-.wd-auth-form label{display:grid;gap:6px;font-size:12px;font-weight:650;color:var(--wd-text,#1c1e21)}
-.wd-auth-input{height:44px;width:100%;border:1px solid var(--wd-line,#d7dbe0);border-radius:8px;padding:0 12px;background:var(--wd-bg,#fff);color:var(--wd-text,#1c1e21);font-size:14px}
-.wd-auth-input:focus{outline:2px solid color-mix(in srgb, var(--imkan-color-primary,#00a884) 35%, transparent);border-color:var(--imkan-color-primary,#00a884)}
-.wd-auth-submit{height:44px;border:0;border-radius:8px;background:var(--imkan-color-primary,#00a884);color:#fff;font-size:14px;font-weight:700;cursor:pointer}
-.wd-auth-submit:disabled{opacity:.6;cursor:default}
-.wd-auth-divider{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;color:var(--wd-muted,#5f6368);font-size:12px}
-.wd-auth-divider:before,.wd-auth-divider:after{content:"";height:1px;background:var(--wd-line,#e4e7ea)}
-.wd-auth-google{height:44px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:8px;border:1px solid var(--wd-line,#d7dbe0);background:var(--wd-bg,#fff);color:var(--wd-text,#1c1e21);font-size:14px;font-weight:650;cursor:pointer}
-.wd-auth-google:hover{background:var(--wd-hover,#f6f7f8)}
-.wd-auth-footer{margin-top:18px;text-align:center;font-size:13px;color:var(--wd-muted,#5f6368)}
-.wd-auth-footer a,.wd-auth-row a,.wd-auth-row button,.wd-auth-text,.wd-auth-identity button,.wd-auth-password button{color:var(--imkan-color-primary,#00a884);background:none;border:0;padding:0;font-size:12px;font-weight:650;cursor:pointer}
-.wd-auth-identity,.wd-auth-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
-.wd-auth-identity{padding:8px 10px;border-radius:8px;background:color-mix(in srgb, var(--imkan-color-primary,#00a884) 8%, transparent)}
+/* Auth pages — public reference style: charcoal panel + off-white form side,
+   IMKAN blue diagonal-cut block, oversized headline, pill CTAs. */
+.wd-auth-page{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:#F4F1EA;color:#111214;font-family:"Zoho Puvi",Arial,"IBM Plex Sans Arabic",system-ui,sans-serif}
+.wd-auth-page *{box-sizing:border-box}
+.wd-auth-panel{position:relative;overflow:hidden;background:#1D1E20;color:#fff}
+.wd-auth-panel-inner{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:48px;min-height:100dvh;padding:clamp(28px,4vw,56px)}
+.wd-auth-brand{display:inline-flex;align-self:flex-start;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+[dir="rtl"] .wd-auth-brand{letter-spacing:0}
+.wd-auth-brand-seg{display:inline-flex;align-items:center;gap:10px;padding:10px 18px}
+.wd-auth-brand-seg-blue{background:#2C66DD;color:#fff}
+.wd-auth-brand-seg-char{background:#111214;color:#EDEEF2;border:1px solid #343638;border-inline-start:0}
+.wd-auth-mark{display:grid;place-items:center;width:26px;height:26px;background:#fff;color:#2C66DD;font-weight:800;font-size:15px;clip-path:polygon(0 0,100% 0,100% 78%,78% 100%,0 100%)}
+.wd-auth-panel-head{margin:0;font-size:clamp(44px,5.6vw,84px);font-weight:800;line-height:.98;letter-spacing:-.015em;text-transform:uppercase;text-wrap:balance}
+[dir="rtl"] .wd-auth-panel-head{line-height:1.15;letter-spacing:0;text-transform:none}
+.wd-auth-panel-head span{color:#2C66DD}
+.wd-auth-panel-diag{margin-top:40px;background:#2C66DD;color:#fff;padding:clamp(24px,3vw,40px);padding-inline-start:clamp(44px,5vw,72px);clip-path:polygon(9% 0,100% 0,100% 100%,0 100%);max-width:560px}
+[dir="rtl"] .wd-auth-panel-diag{clip-path:polygon(0 0,91% 0,100% 100%,0 100%)}
+.wd-auth-panel-diag p{margin:0;font-size:15.5px;line-height:1.75}
+.wd-auth-back{align-self:flex-start;color:#A7A9AD;text-decoration:none;font-weight:700;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;border-bottom:2px solid #2C66DD;padding-bottom:5px}
+[dir="rtl"] .wd-auth-back{letter-spacing:0;font-size:14px;text-transform:none}
+.wd-auth-back:hover{color:#fff}
+.wd-auth-main{display:grid;place-items:center;padding:clamp(32px,5vw,72px) clamp(20px,4vw,56px)}
+.wd-auth-card{width:min(480px,100%)}
+.wd-auth-card h1{margin:0;font-size:clamp(34px,3.6vw,52px);font-weight:800;line-height:1;letter-spacing:-.015em;text-transform:uppercase;text-wrap:balance}
+[dir="rtl"] .wd-auth-card h1{line-height:1.2;letter-spacing:0;text-transform:none}
+.wd-auth-sub{margin:14px 0 0;color:#6B6E73;font-size:15px;line-height:1.7}
+.wd-auth-form{display:grid;gap:16px;margin-top:34px}
+.wd-auth-form label{display:grid;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#111214}
+[dir="rtl"] .wd-auth-form label{letter-spacing:0;font-size:13.5px;text-transform:none}
+.wd-auth-input{height:54px;width:100%;border:1.5px solid #DDD8CC;border-radius:0;padding:0 16px;background:#FAF8F2;color:#111214;font-size:15px;font-family:inherit}
+.wd-auth-input:focus{outline:3px solid rgba(44,102,221,.45);outline-offset:1px;border-color:#2C66DD}
+.wd-auth-submit{height:54px;border:0;border-radius:999px;background:#2C66DD;color:#fff;font-size:13.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;font-family:inherit;transition:background .3s,transform .3s cubic-bezier(.22,1,.36,1)}
+[dir="rtl"] .wd-auth-submit{letter-spacing:0;font-size:15.5px;text-transform:none}
+.wd-auth-submit:hover{background:#1B4DB4}
+.wd-auth-submit:active{transform:scale(.97)}
+.wd-auth-submit:focus-visible,.wd-auth-google:focus-visible,.wd-auth-page a:focus-visible,.wd-auth-page button:focus-visible{outline:3px solid rgba(44,102,221,.55);outline-offset:3px}
+.wd-auth-submit:disabled{opacity:.55;cursor:default}
+.wd-auth-divider{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;color:#6B6E73;font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+[dir="rtl"] .wd-auth-divider{letter-spacing:0;font-size:13px;text-transform:none}
+.wd-auth-divider:before,.wd-auth-divider:after{content:"";height:1px;background:#DDD8CC}
+.wd-auth-google{height:54px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:999px;border:1.5px solid #111214;background:transparent;color:#111214;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .3s,color .3s}
+.wd-auth-google:hover{background:#111214;color:#F4F1EA}
+.wd-auth-footer{margin-top:26px;font-size:14px;color:#6B6E73}
+.wd-auth-footer a,.wd-auth-row a,.wd-auth-row button,.wd-auth-text,.wd-auth-identity button,.wd-auth-password button{color:#2C66DD;background:none;border:0;padding:0;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none}
+.wd-auth-footer a:hover,.wd-auth-row a:hover,.wd-auth-row button:hover,.wd-auth-text:hover{text-decoration:underline}
+.wd-auth-identity,.wd-auth-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.wd-auth-identity{padding:12px 14px;background:#E9E4D8;border-inline-start:4px solid #2C66DD}
 .wd-auth-password{position:relative;display:block}
 .wd-auth-password .wd-auth-input{padding-inline-end:92px}
-.wd-auth-password button{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%)}
-.wd-auth-otp{display:flex;justify-content:center;gap:8px}
-.wd-auth-otp-box{width:46px;height:52px;text-align:center;font-size:22px;font-weight:700;border:1px solid var(--wd-line,#d7dbe0);border-radius:8px;background:var(--wd-bg,#fff);color:var(--wd-text,#1c1e21)}
-.wd-auth-otp-box:focus{outline:2px solid color-mix(in srgb, var(--imkan-color-primary,#00a884) 35%, transparent);border-color:var(--imkan-color-primary,#00a884)}
-.wd-auth-note{margin-top:14px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb, var(--imkan-color-primary,#00a884) 10%, transparent);color:var(--wd-text,#1c1e21);font-size:13px;line-height:1.45}
+.wd-auth-password button{position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%)}
+.wd-auth-otp{display:flex;justify-content:flex-start;gap:10px;direction:ltr}
+.wd-auth-otp-box{width:52px;height:60px;text-align:center;font-size:24px;font-weight:800;border:1.5px solid #DDD8CC;border-radius:0;background:#FAF8F2;color:#111214;font-family:inherit}
+.wd-auth-otp-box:focus{outline:3px solid rgba(44,102,221,.45);outline-offset:1px;border-color:#2C66DD}
+.wd-auth-note{margin-top:20px;padding:14px 16px;background:#E9E4D8;border-inline-start:4px solid #2C66DD;color:#111214;font-size:14px;line-height:1.6}
 .wd-auth-text{justify-self:center}
-@media (max-width:640px){.wd-auth-card{padding:28px 18px}.wd-auth-otp-box{width:40px;height:46px}}
+html[data-theme="dark"] .wd-auth-page{background:#141516;color:#EDEEF2}
+html[data-theme="dark"] .wd-auth-panel{background:#0E0F10}
+html[data-theme="dark"] .wd-auth-sub,html[data-theme="dark"] .wd-auth-footer,html[data-theme="dark"] .wd-auth-divider{color:#A7A9AD}
+html[data-theme="dark"] .wd-auth-form label{color:#EDEEF2}
+html[data-theme="dark"] .wd-auth-input,html[data-theme="dark"] .wd-auth-otp-box{background:#1D1E20;border-color:#343638;color:#EDEEF2}
+html[data-theme="dark"] .wd-auth-google{border-color:#EDEEF2;color:#EDEEF2}
+html[data-theme="dark"] .wd-auth-google:hover{background:#EDEEF2;color:#111214}
+html[data-theme="dark"] .wd-auth-identity,html[data-theme="dark"] .wd-auth-note{background:#282828;color:#EDEEF2}
+html[data-theme="dark"] .wd-auth-divider:before,html[data-theme="dark"] .wd-auth-divider:after{background:#343638}
+@media (max-width:900px){.wd-auth-page{grid-template-columns:1fr}.wd-auth-panel-inner{min-height:0;gap:28px;padding:24px 20px 32px}.wd-auth-panel-head{font-size:clamp(36px,10vw,52px)}.wd-auth-panel-diag{display:none}.wd-auth-back{display:none}.wd-auth-main{padding:36px 20px 56px;place-items:start center}}
+@media (max-width:640px){.wd-auth-otp-box{width:44px;height:54px}}
+@media (prefers-reduced-motion:reduce){.wd-auth-submit,.wd-auth-google{transition:none}}
 
 /* ── WorkDrive preview parity: light chrome + right tool rail ─────────── */
 .zoho-preview-modal{background:#f5f6f8;color:#202124}
@@ -7585,6 +7627,16 @@ html, body {
   height: 100%;
   max-height: 100%;
   overflow: hidden;
+}
+/* Public + auth pages are documents, not the app shell: the lock above left
+   them clipped at the viewport with scrolling dead (content existed below).
+   Exempt them; the workspace frame keeps its own internal scroll. */
+html:has(.wdpub, .wd-auth-page),
+body:has(.wdpub, .wd-auth-page) {
+  height: auto;
+  max-height: none;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 html {
   font-family: var(--user-font-family), Arial, "IBM Plex Sans Arabic", system-ui, sans-serif;

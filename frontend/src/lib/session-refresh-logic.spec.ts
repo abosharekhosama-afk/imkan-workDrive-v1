@@ -4,6 +4,7 @@ import {
   accessCookieMaxAgeSec,
   assertSecureApiUrl,
   isAccessTokenExpired,
+  landingSessionAction,
   readCookieValue,
   shouldClearSessionAfterRefreshFailure,
 } from "./session-refresh-logic.ts";
@@ -48,4 +49,17 @@ test("API URL must be https in production / on https pages, localhost dev allowe
   assert.doesNotThrow(() => assertSecureApiUrl("http://localhost:3001", { production: true }));
   assert.doesNotThrow(() => assertSecureApiUrl("http://127.0.0.1:3001", { production: false, pageProtocol: "https:" }));
   assert.doesNotThrow(() => assertSecureApiUrl("http://api.test", { production: false }));
+});
+
+test("landing only sends a provably valid session to /files", () => {
+  const now = 1_700_000_000_000;
+  assert.equal(landingSessionAction(null, false, now), "stay");
+  assert.equal(landingSessionAction(jwt(now / 1000 + 3600), false, now), "files");
+  assert.equal(landingSessionAction(jwt(now / 1000 + 3600), true, now), "files");
+  // Expired access token must prove itself via refresh, never bounce via /files.
+  assert.equal(landingSessionAction(jwt(now / 1000 - 3600), true, now), "refresh");
+  assert.equal(landingSessionAction(jwt(now / 1000 - 3600), false, now), "stay");
+  assert.equal(landingSessionAction(null, true, now), "refresh");
+  assert.equal(landingSessionAction("not-a-jwt", true, now), "refresh");
+  assert.equal(landingSessionAction("not-a-jwt", false, now), "stay");
 });
