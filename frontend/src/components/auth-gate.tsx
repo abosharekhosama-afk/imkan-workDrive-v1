@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { clearSession, me, redeemOAuthResume, refreshSession, saveSession, SessionCheckError } from "../lib/api/auth";
+import { isAccessTokenExpired } from "../lib/session-refresh-logic.ts";
 import { getWorkspaceBootstrap } from "../lib/api/bootstrap";
 import {
   authCheckRetryDelayMs,
@@ -26,6 +27,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,11 +75,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
     // Keep cookie in sync with localStorage so a new tab always inherits the session.
     try { persistBrowserAccessToken(token); } catch { /* noop */ }
-    // Optimistic ready: as soon as we have a stored token, render the workspace.
-    // /auth/me still validates in the background; only 401 clears the session.
-    // Previously we waited for a cached workdrive_user blob, which left a long
-    // blank screen on first login after token restore / hard refresh.
-    setReady(true);
+    // Optimistic ready ONLY with a still-valid token. Rendering with an
+    // expired token fired every data request into a 401 and showed errors on
+    // open; an expired token refreshes first (validate() handles it), then
+    // children mount once with the fresh session.
+    if (!isAccessTokenExpired(token)) setReady(true);
 
     const validate = (attempt: number) => {
       // Prefer /bootstrap (user + root + favorites + quota + teams + policy in one RTT).
@@ -85,7 +87,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       const loadUser = () =>
         getWorkspaceBootstrap()
           .then((boot) => boot.user)
-          .catch(() => me(token));
+          .catch((error: unknown) => {
+            // Never fall back to /auth/me with the same token that just 401'd.
+            const status = error instanceof SessionCheckError ? error.status : (error as { status?: number })?.status;
+            if (status === 401) throw error;
+            return me(token);
+          });
 
       loadUser()
         .then((user) => {
@@ -123,6 +130,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
           void refreshSession().then((refreshed) => {
             if (cancelled) return;
             if (refreshed?.access_token) {
+              // Remount children so components that failed with the old token reload.
+              setSessionEpoch((e) => e + 1);
               logAuthGate("auth_refreshed", buildAuthGateDiagnostic({
                 stage: "auth_refreshed",
                 hasAccessToken: true,
@@ -171,5 +180,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <>{children}</>;
+  return <div key={sessionEpoch} style={{ display: "contents" }}>{children}</div>;
 }

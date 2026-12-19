@@ -31,5 +31,5 @@ export class AuthController {
   @Get('memberships') memberships(@CurrentUser() user: AccessTokenPayload) { return this.auth.getUserMemberships(user.sub); }
   @Post('organizations/switch') switchOrganization(@CurrentUser() user: AccessTokenPayload, @Body() body: { organizationId: string }) { return this.auth.switchOrganization(user, body.organizationId); }
   @Public() @Get('google') google() { return this.auth.googleStart(); }
-  @Public() @Get('google/callback') async googleCallback(@Query('code') code: string, @Query('state') state: string, @Res() response: Response) { const result = await this.auth.googleCallback(code, state); response.redirect(`${this.auth.frontendUrl()}/auth/callback?token=${encodeURIComponent(result.access_token)}&refresh_token=${encodeURIComponent(result.refresh_token)}`); }
+  @Public() @Get('google/callback') async googleCallback(@Query('code') code: string, @Query('state') state: string, @Res() response: Response) { const result = await this.auth.googleCallback(code, state); const resume = await this.auth.issueOAuthResumeCode(result.user.id); response.redirect(`${this.auth.frontendUrl()}/auth/callback#imkan_resume=${encodeURIComponent(resume)}`); }
 }

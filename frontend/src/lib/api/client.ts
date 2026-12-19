@@ -1,3 +1,5 @@
+import { accessCookieMaxAgeSec, assertSecureApiUrl, isAccessTokenExpired } from "../session-refresh-logic.ts";
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -32,6 +34,12 @@ export function getApiBaseUrl(): string {
   }
 
   const normalized = configured.replace(/\/+$/, "");
+  // All API traffic must be encrypted: refuse http backends in production
+  // (and on https pages, where they would be mixed content anyway).
+  assertSecureApiUrl(normalized, {
+    production: process.env.NODE_ENV === "production",
+    pageProtocol: typeof window !== "undefined" ? window.location.protocol : undefined,
+  });
 
   if (typeof window !== "undefined") {
     try {
@@ -59,10 +67,10 @@ export async function getAccessToken(): Promise<string | null> {
   if (typeof window !== "undefined") {
     const primary = window.localStorage.getItem("workdrive_access_token");
     if (primary) {
-      // Refresh cookie expiry so multi-tab / admin console windows keep a valid cookie.
+      // Mirror to cookie for new tabs, but never extend it past the JWT expiry.
       try {
         const isSecure = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie = `workdrive_access_token=${encodeURIComponent(primary)}; path=/; max-age=3600; SameSite=Lax${isSecure}`;
+        document.cookie = `workdrive_access_token=${encodeURIComponent(primary)}; path=/; max-age=${accessCookieMaxAgeSec(primary)}; SameSite=Lax${isSecure}`;
       } catch { /* noop */ }
       return primary;
     }
@@ -136,6 +144,12 @@ async function parseApiSuccess<T>(response: Response): Promise<T> {
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   let token = await getAccessToken();
+
+  // Expired/near-expiry access token — refresh BEFORE firing the request so
+  // page-open data calls don't error first and retry second.
+  if (token && isAccessTokenExpired(token) && !path.startsWith("/auth/")) {
+    token = (await tryRefreshAccessToken()) ?? token;
+  }
 
   // No access token — try silent refresh before failing hard.
   if (!token) {

@@ -27,3 +27,7 @@ ui-mini.mjs
 # Browser session exports must never be committed
 workdrive.zoho.com_cookies.txt
 *_cookies.txt
+.env.*
+!.env.example
+*.pem
+*.key

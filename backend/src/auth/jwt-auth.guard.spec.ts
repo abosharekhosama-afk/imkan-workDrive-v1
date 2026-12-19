@@ -70,6 +70,7 @@ describe('JwtAuthGuard', () => {
     );
     prisma.session.findFirst.mockResolvedValue({
       id: '00000000-0000-4000-8000-0000000000a1',
+      lastSeenAt: new Date(),
     });
     prisma.organizationMembership.findFirst.mockResolvedValue({
       id: 'membership-a',
@@ -80,15 +81,24 @@ describe('JwtAuthGuard', () => {
     });
     const ctx = mockContext(`Bearer ${token}`);
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
-    expect(prisma.session.findFirst).toHaveBeenCalledWith({
-      where: expect.objectContaining({
-        id: '00000000-0000-4000-8000-0000000000a1',
-        userId: 'user-1',
-        orgId: 'org-a',
-        tokenHash: createHash('sha256').update(token).digest('hex'),
-        revokedAt: null,
+    const hash = createHash('sha256').update(token).digest('hex');
+    expect(prisma.session.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: '00000000-0000-4000-8000-0000000000a1',
+          userId: 'user-1',
+          orgId: 'org-a',
+          revokedAt: null,
+          // current token OR previous token inside rotation grace
+          OR: [
+            expect.objectContaining({ tokenHash: hash }),
+            expect.objectContaining({ prevTokenHash: hash }),
+          ],
+        }),
       }),
-    });
+    );
+    // lastSeenAt write is throttled: fresh session => no write per request
+    expect(prisma.session.update).not.toHaveBeenCalled();
     const req = ctx.switchToHttp().getRequest<{ user?: AccessTokenPayload }>();
     expect(req.user?.org_id).toBe('org-a');
     expect(req.user?.sub).toBe('user-1');

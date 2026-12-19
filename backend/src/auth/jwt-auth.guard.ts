@@ -68,29 +68,35 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Token is missing tenant claims');
       }
       
-      // Verify session
-      const session = await this.prisma.session.findFirst({ 
-        where: { 
-          id: payload.jti, 
-          userId: payload.sub, 
-          orgId: payload.org_id, 
-          tokenHash: require('node:crypto').createHash('sha256').update(token).digest('hex'), 
-          revokedAt: null, 
-          expiresAt: { gt: new Date() } 
-        } 
-      });
+      // Verify session + membership in parallel (was 2 sequential DB trips
+      // on every request). The previous access token is accepted inside the
+      // 60s rotation-grace window so parallel tabs don't 401 after a refresh.
+      const tokenHash = require('node:crypto').createHash('sha256').update(token).digest('hex');
+      const [session, membership] = await Promise.all([
+        this.prisma.session.findFirst({
+          where: {
+            id: payload.jti,
+            userId: payload.sub,
+            orgId: payload.org_id,
+            revokedAt: null,
+            OR: [
+              { tokenHash, expiresAt: { gt: new Date() } },
+              { prevTokenHash: tokenHash, prevTokenGraceUntil: { gt: new Date() } },
+            ],
+          },
+          select: { id: true, lastSeenAt: true },
+        }),
+        this.prisma.organizationMembership.findFirst({
+          where: {
+            userId: payload.sub,
+            organizationId: payload.org_id,
+            status: 'ACTIVE',
+            ...(payload.membershipId ? { id: payload.membershipId } : {}),
+          },
+          select: { id: true, role: true, status: true, isTemplateAdmin: true },
+        }),
+      ]);
       if (!session) throw new UnauthorizedException('Session is no longer valid');
-      
-      // Verify membership is active
-      const membership = await this.prisma.organizationMembership.findFirst({
-        where: {
-          userId: payload.sub,
-          organizationId: payload.org_id,
-          status: 'ACTIVE',
-          ...(payload.membershipId ? { id: payload.membershipId } : {}),
-        },
-        select: { id: true, role: true, status: true, isTemplateAdmin: true },
-      });
       if (!membership) throw new UnauthorizedException('Organization membership is no longer active');
 
       // Organization role is owned by OrganizationMembership. Refresh the
@@ -103,7 +109,11 @@ export class JwtAuthGuard implements CanActivate {
         templateAdmin: membership.isTemplateAdmin || membership.role === OrgRole.ADMIN || membership.role === OrgRole.SUPER_ADMIN,
       };
 
-      void this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } });
+      // Throttle lastSeenAt writes: at most once a minute per session
+      // (was a DB write on EVERY authenticated request).
+      if (Date.now() - new Date(session.lastSeenAt).getTime() > 60_000) {
+        void this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+      }
       return true;
     } catch (error) {
       if (error instanceof UnauthorizedException) {

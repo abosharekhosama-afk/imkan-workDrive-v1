@@ -1,5 +1,6 @@
 import { emitGlobalToast } from "../global-toast";
 import { getApiBaseUrl } from './client';
+import { readCookieValue, shouldClearSessionAfterRefreshFailure } from "../session-refresh-logic.ts";
 
 export type AuthUser = { id: string; name: string | null; email: string; avatarUrl?: string | null; org_id: string; role: string; membershipId?: string; membershipStatus?: string };
 export type OrganizationMembershipSummary = { id: string; organizationId: string; role: string; status: string; isPrimary: boolean; organization: { id: string; name: string } };
@@ -95,14 +96,16 @@ export function saveSession(result: AuthResult) {
 export function getRefreshToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    return localStorage.getItem(REFRESH_TOKEN_KEY) || null;
+    // localStorage first; cookie mirror as fallback (new tab / cleared storage).
+    return localStorage.getItem(REFRESH_TOKEN_KEY) || readCookieValue(document.cookie, REFRESH_TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
-/** Exchange refresh_token for a new access token. Returns null if refresh is impossible. */
-export async function refreshSession(): Promise<AuthResult | null> {
+let refreshInFlight: Promise<AuthResult | null> | null = null;
+
+async function doRefreshSession(): Promise<AuthResult | null> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return null;
   try {
@@ -112,7 +115,17 @@ export async function refreshSession(): Promise<AuthResult | null> {
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
     if (!response.ok) {
-      if (response.status === 401) clearSession();
+      if (response.status === 401) {
+        // Another tab may have rotated the token while we were in flight.
+        // Clearing then would end the (valid, newer) session everywhere.
+        const current = getRefreshToken();
+        if (shouldClearSessionAfterRefreshFailure(refreshToken, current)) {
+          clearSession();
+        } else if (current && current !== refreshToken) {
+          // Retry once with the newer token instead of failing the user.
+          return doRefreshSession();
+        }
+      }
       return null;
     }
     const result = (await response.json()) as AuthResult;
@@ -122,6 +135,26 @@ export async function refreshSession(): Promise<AuthResult | null> {
   } catch {
     return null;
   }
+}
+
+/** Exchange refresh_token for a new access token. Returns null if refresh is impossible.
+ * Single-flight within the tab and, where Web Locks exist, across tabs —
+ * parallel refreshes with the same rotating token used to 401 and clear the
+ * shared session. */
+export function refreshSession(): Promise<AuthResult | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: { request: (name: string, cb: () => Promise<AuthResult | null>) => Promise<AuthResult | null> } }).locks : undefined;
+      if (locks?.request) {
+        return await locks.request('workdrive-session-refresh', () => doRefreshSession());
+      }
+      return await doRefreshSession();
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 export function clearSession() {

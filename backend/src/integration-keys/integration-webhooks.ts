@@ -12,6 +12,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertSafeOutboundUrl } from '../common/ssrf';
 
 export const INTEGRATION_WEBHOOK_EVENTS = [
   'file.deleted',
@@ -97,6 +98,7 @@ export class IntegrationWebhooksService
     const events = normalizeWebhookEvents(input.events);
     if (!events.length)
       throw new Error('At least one supported event is required');
+    await assertSafeOutboundUrl(input.url);
     const secret = input.secret || generateWebhookSecret();
     const row = await this.prisma.integrationWebhook.create({
       data: {
@@ -209,7 +211,11 @@ export class IntegrationWebhooksService
       const timestamp = String(Math.floor(now.getTime() / 1000));
       const signature = signWebhookBody(row.webhook.secret, timestamp, rawBody);
       try {
+        // Re-validate at delivery time (DNS rebinding) and never follow
+        // redirects to a different (possibly internal) target.
+        await assertSafeOutboundUrl(row.webhook.url);
         const res = await fetchImpl(row.webhook.url, {
+          redirect: 'error',
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -221,6 +227,8 @@ export class IntegrationWebhooksService
           body: rawBody,
           signal: AbortSignal.timeout(15_000),
         });
+        // Discard the response body; never buffer an unbounded reply.
+        try { await res.body?.cancel(); } catch { /* noop */ }
         if (res.ok) {
           await this.prisma.integrationWebhookDelivery.update({
             where: { id: row.id },

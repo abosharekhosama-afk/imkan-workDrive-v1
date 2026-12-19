@@ -13,7 +13,12 @@ const THEMES: Record<string,string[]> = {
   sunset: ['#be123c','#e11d48','#db2777','#c026d3','#9333ea','#7c3aed','#ea580c','#d97706'],
 };
 
-export function chartColors(chart: SheetChart) { return chart.colors?.length ? chart.colors : THEMES[chart.theme ?? 'office'] ?? DEFAULT_COLORS; }
+const SAFE_COLOR = /^#[0-9a-f]{3,8}$/i;
+export function chartColors(chart: SheetChart) {
+  const raw = chart.colors?.length ? chart.colors : THEMES[chart.theme ?? 'office'] ?? DEFAULT_COLORS;
+  // Colors are interpolated into SVG fill attributes: allow hex only.
+  return raw.map((c, i) => (SAFE_COLOR.test(String(c)) ? String(c) : DEFAULT_COLORS[i % DEFAULT_COLORS.length]!));
+}
 
 export function rangeValues(sheet: Sheet, start: string, end: string, workbook: Workbook) {
   const a = parseKey(start), b = parseKey(end);

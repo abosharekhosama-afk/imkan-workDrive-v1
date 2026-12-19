@@ -113,8 +113,20 @@ export function parseWebhookRegistration(body: unknown) {
     throw new BadRequestException('A valid https webhook URL is required');
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
-  if (parsed.protocol !== 'https:' && !(local && parsed.protocol === 'http:')) {
+  const production = process.env.NODE_ENV === 'production';
+  if (parsed.protocol !== 'https:' && !(local && parsed.protocol === 'http:' && !production)) {
     throw new BadRequestException('Webhook URL must use https');
+  }
+  if (parsed.username || parsed.password) {
+    throw new BadRequestException('Webhook URL must not contain credentials');
+  }
+  if (local && production) throw new BadRequestException('Webhook URL target is not allowed');
+  // Literal private/reserved IPs are rejected here; hostname resolution is
+  // re-validated at registration and at every delivery (SSRF / rebinding).
+  const { isPrivateIp } = require('../common/ssrf') as typeof import('../common/ssrf');
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (!local && (/^[0-9.]+$/.test(host) || host.includes(':'))) {
+    if (isPrivateIp(host)) throw new BadRequestException('Webhook URL target is private');
   }
   if (!Array.isArray(r.events) || r.events.some((e) => typeof e !== 'string')) {
     throw new BadRequestException('events must be an array of event names');

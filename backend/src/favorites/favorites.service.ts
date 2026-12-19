@@ -23,25 +23,20 @@ export class FavoritesService {
       createdAt: Date;
       name: string;
     }> = [];
+    // Batched name lookups: 2 IN queries instead of one query per favorite.
+    const fileIds = favorites.filter((f) => f.resourceType === ResourceType.FILE).map((f) => f.resourceId);
+    const folderIds = favorites.filter((f) => f.resourceType !== ResourceType.FILE).map((f) => f.resourceId);
+    const [fileRows, folderRows] = await Promise.all([
+      fileIds.length
+        ? this.prisma.file.findMany({ where: { id: { in: fileIds }, orgId: user.org_id, deletedAt: null }, select: { id: true, name: true } })
+        : Promise.resolve([] as Array<{ id: string; name: string }>),
+      folderIds.length
+        ? this.prisma.folder.findMany({ where: { id: { in: folderIds }, orgId: user.org_id }, select: { id: true, name: true } })
+        : Promise.resolve([] as Array<{ id: string; name: string }>),
+    ]);
+    const names = new Map([...fileRows, ...folderRows].map((r) => [r.id, r.name]));
     for (const favorite of favorites) {
-      const name =
-        favorite.resourceType === ResourceType.FILE
-          ? (
-              await this.prisma.file.findFirst({
-                where: {
-                  id: favorite.resourceId,
-                  orgId: user.org_id,
-                  deletedAt: null,
-                },
-                select: { name: true },
-              })
-            )?.name
-          : (
-              await this.prisma.folder.findFirst({
-                where: { id: favorite.resourceId, orgId: user.org_id },
-                select: { name: true },
-              })
-            )?.name;
+      const name = names.get(favorite.resourceId);
       if (name) result.push({ ...favorite, name });
     }
     return result;

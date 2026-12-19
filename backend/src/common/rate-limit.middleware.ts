@@ -33,14 +33,23 @@ const DEFAULT_RULES: RateLimitRule[] = [
   // Bulk / expensive operations
   { name: 'bulk-download', limit: 10, windowMs: 60_000, pathPrefix: '/files/bulk/download', methods: ['POST'] },
   { name: 'upload', limit: 60, windowMs: 60_000, pathPrefix: '/files/upload', methods: ['POST'] },
+  // Public share links: password guessing must not ride the global limit
+  { name: 'public-share', limit: 30, windowMs: 60_000, pathPrefix: '/share/public', methods: ['POST'] },
+  { name: 'public-share-get', limit: 60, windowMs: 60_000, pathPrefix: '/share/public', methods: ['GET'] },
+  // Integration API keys
+  { name: 'integration', limit: 120, windowMs: 60_000, pathPrefix: '/integration' },
 ];
 
-export function createRateLimitMiddleware(rules: RateLimitRule[] = DEFAULT_RULES) {
+export function createRateLimitMiddleware(rules: RateLimitRule[] = DEFAULT_RULES, opts: { trustProxy?: boolean } = {}) {
+  // Only trust X-Forwarded-For when a known proxy terminates traffic
+  // (TRUST_PROXY=1). Trusting it unconditionally lets direct clients spoof
+  // IPs and bypass every limit below.
+  const trustProxy = opts.trustProxy ?? (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true');
   const store = new Map<string, Bucket>();
   const MAX_KEYS = 50_000;
 
   function clientIp(req: IncomingMessage): string {
-    const xf = req.headers['x-forwarded-for'];
+    const xf = trustProxy ? req.headers['x-forwarded-for'] : undefined;
     if (typeof xf === 'string' && xf.length > 0) {
       return xf.split(',')[0]!.trim().slice(0, 64);
     }

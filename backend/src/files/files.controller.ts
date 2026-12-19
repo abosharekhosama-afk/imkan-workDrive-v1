@@ -76,7 +76,7 @@ export class FilesController {
 
   @IntegrationKeyAccess('files:write', { kind: 'uploadSessionParam', param: 'sessionId' })
   @Post('upload-sessions/:sessionId/parts/:partNumber')
-  @UseInterceptors(FileInterceptor('chunk'))
+  @UseInterceptors(FileInterceptor('chunk', { limits: { fileSize: 100 * 1024 * 1024, files: 1 } }))
   uploadResumablePart(
     @CurrentUser() user: AccessTokenPayload,
     @Param('sessionId', new ParseUUIDPipe({ version: '4' })) sessionId: string,
@@ -223,7 +223,7 @@ export class FilesController {
   }
 
   @Post(':id/versions')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 512 * 1024 * 1024, files: 1 } }))
   uploadNewVersion(
     @CurrentUser() user: AccessTokenPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

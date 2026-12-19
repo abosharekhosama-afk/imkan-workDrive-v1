@@ -96,8 +96,10 @@ export function OrgSwitcher({ organizationName, userRole }: OrgSwitcherProps) {
         // Best-effort revocation of the previous tenant session; the new one
         // below is already valid, so revocation failure must not block.
       }
-      localStorage.setItem("workdrive_access_token", result.access_token);
-      localStorage.setItem("workdrive_user", JSON.stringify(result.user));
+      // Save the FULL session (access + refresh + cookies); saving only the
+      // access token left the old org's refresh token in place.
+      const { saveSession } = await import("../lib/api/auth");
+      saveSession(result);
       channelRef.current?.postMessage({ type: "org-switched", organizationId });
       window.location.reload();
     } catch {
