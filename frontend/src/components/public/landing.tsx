@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { UI } from "./content";
 import { HairlineGrid, Illustration, SilkLines } from "./illustrations";
 import { ClosingCta, PublicShell, useLang } from "./public-shell";
+import { isAccessTokenExpired, landingSessionAction } from "../../lib/session-refresh-logic";
 
 const COPY = {
   en: {
@@ -109,11 +110,45 @@ export function Landing() {
   const arrow = lang === "ar" ? "←" : "→";
 
   useEffect(() => {
-    try {
-      if (localStorage.getItem("workdrive_access_token")) {
-        window.location.replace("/files");
-      }
-    } catch { /* signed-out landing */ }
+    let cancelled = false;
+    (async () => {
+      try {
+        const accessToken = localStorage.getItem("workdrive_access_token");
+        const hasRefresh = Boolean(
+          localStorage.getItem("workdrive_refresh_token") ||
+            /(?:^| )workdrive_refresh_token=/.test(document.cookie),
+        );
+        const action = landingSessionAction(accessToken, hasRefresh);
+        if (action === "files") {
+          window.location.replace("/files");
+          return;
+        }
+        if (action === "refresh") {
+          // Expired access token with a refresh token: only a successful
+          // refresh earns /files. Failure (incl. backend down) keeps the
+          // visitor on the landing instead of bouncing through /files to
+          // /auth/login; refreshSession itself clears a definitively dead
+          // session on 401 without killing a session another tab rotated.
+          const { refreshSession } = await import("../../lib/api/auth");
+          const result = await refreshSession();
+          if (!cancelled && result?.access_token) window.location.replace("/files");
+          return;
+        }
+        // Dead expired token with nothing to refresh from: clear the stale
+        // state so the landing (and a fresh sign-in) starts clean.
+        if (accessToken && isAccessTokenExpired(accessToken)) {
+          try {
+            const { clearSession } = await import("../../lib/api/auth");
+            clearSession();
+          } catch {
+            localStorage.removeItem("workdrive_access_token");
+            localStorage.removeItem("workdrive_refresh_token");
+            localStorage.removeItem("workdrive_user");
+          }
+        }
+      } catch { /* signed-out landing */ }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   return (

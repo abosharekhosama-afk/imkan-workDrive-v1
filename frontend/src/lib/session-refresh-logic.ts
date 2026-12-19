@@ -43,6 +43,27 @@ export function shouldClearSessionAfterRefreshFailure(attempted: string | null, 
   return Boolean(attempted) && attempted === currentStored;
 }
 
+export type LandingSessionAction = "files" | "refresh" | "stay";
+
+/**
+ * What the public landing should do with a stored session. Only a token that
+ * is provably still valid goes straight to /files. An expired/unknown token
+ * must first prove itself through refresh — sending it to /files as-is made
+ * the auth gate bounce visitors to /auth/login and the landing never showed.
+ * No tokens at all: stay on the landing.
+ */
+export function landingSessionAction(
+  accessToken: string | null | undefined,
+  hasRefreshToken: boolean,
+  nowMs = Date.now(),
+): LandingSessionAction {
+  if (!accessToken && !hasRefreshToken) return "stay";
+  if (accessToken && jwtExpiryMs(accessToken) !== null && !isAccessTokenExpired(accessToken, nowMs)) {
+    return "files";
+  }
+  return hasRefreshToken ? "refresh" : "stay";
+}
+
 export function isLocalHostname(hostname: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1" || hostname.endsWith(".local");
 }
