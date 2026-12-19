@@ -7,7 +7,12 @@ import { GlobalPreviewHost } from "./global-preview-host";
 export function WorkdriveContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isAdminConsole = pathname === "/admin" || pathname.startsWith("/admin/");
-  if (isAdminConsole) return <>{children}</>;
+  const isPublicPage =
+    pathname === "/" ||
+    ["/products", "/solutions", "/services", "/security", "/privacy", "/terms"].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+  if (isAdminConsole || isPublicPage) return <>{children}</>;
   return (
     <ZohoWorkdriveLayout>
       {children}
