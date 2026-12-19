@@ -3,71 +3,101 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { UI } from "./content";
-import { Illustration, type IllustrationKind } from "./illustrations";
+import { HairlineGrid, Illustration, SilkLines } from "./illustrations";
 import { ClosingCta, PublicShell, useLang } from "./public-shell";
 
 const COPY = {
   en: {
-    heroTitle: "Your team's files, finally in one place",
+    heroA: "Your team's files.",
+    heroB: "One place.",
     heroSub: "Team folders with real permissions, an office suite beside your files, approvals that move in order, and sharing you stay in control of.",
-    watch: "See how it works",
+    heroPanel: "Files, office, workflows and administration share the same folders, the same permissions and the same audit trail.",
     caps: ["Team folders", "Role permissions", "Writer · Sheet · Show", "Version history", "File collection", "Workflows", "DLP & audit", "API keys & webhooks"],
-    finderTitle: "Find the right fit for your work",
-    finderSub: "Pick how you work. The workspace stays the same; the starting point changes.",
-    tabs: [
-      { id: "teams", label: "By team", color: "#2C66DD", tiles: [["Small teams", "/solutions/teams"], ["Growing departments", "/solutions/teams"], ["Remote teams", "/solutions/teams"], ["Client-facing teams", "/solutions/external-sharing"]] },
-      { id: "function", label: "By function", color: "#0E7A63", tiles: [["Operations", "/solutions/operations"], ["Administration", "/products/admin"], ["Document review", "/products/office"], ["Approvals", "/products/workflows"]] },
-      { id: "need", label: "By need", color: "#7A4FA3", tiles: [["Share outside safely", "/solutions/external-sharing"], ["Collect files", "/solutions/operations"], ["Connect systems", "/solutions/developers"], ["Protect data", "/security"]] },
+    builtTitle: "Built to support every stage of the work.",
+    bento: [
+      { name: "Files & team folders", desc: "Personal and team folders, search, preview, labels and version history.", href: "/products/files", span: 7, tone: "blue" },
+      { name: "Office", desc: "Writer, Sheet and Show beside the files they belong to.", href: "/products/office", span: 5, tone: "char" },
+      { name: "Workflows", desc: "Approvals, tasks and audited runs in sequence.", href: "/products/workflows", span: 4, tone: "char" },
+      { name: "Administration", desc: "Members, groups, external users, data policies and DLP.", href: "/products/admin", span: 4, tone: "char" },
+      { name: "Developers", desc: "Scoped keys, confined folders, signed webhooks.", href: "/solutions/developers", span: 4, tone: "char" },
     ],
-    officeTitle: "An office suite that lives with your files",
+    stepsTitle: "From upload to approved, in order.",
+    steps: [
+      ["Collect", "Files arrive from the team or from outside, account or not."],
+      ["Organise", "Folders, labels and permissions decide who sees what."],
+      ["Review", "Comments and office editing happen on the file itself."],
+      ["Approve", "Workflows route each step to the right approver."],
+      ["Share", "Links and external users, bounded and revocable."],
+    ],
+    finderTitle: "Start from how you work.",
+    tabs: [
+      { id: "teams", label: "By team", tiles: [["Small teams", "/solutions/teams"], ["Growing departments", "/solutions/teams"], ["Remote teams", "/solutions/teams"], ["Client-facing teams", "/solutions/external-sharing"]] },
+      { id: "function", label: "By function", tiles: [["Operations", "/solutions/operations"], ["Administration", "/products/admin"], ["Document review", "/products/office"], ["Approvals", "/products/workflows"]] },
+      { id: "need", label: "By need", tiles: [["Share outside safely", "/solutions/external-sharing"], ["Collect files", "/solutions/operations"], ["Connect systems", "/solutions/developers"], ["Protect data", "/security"]] },
+    ],
+    officeTitle: "An office that lives with your files.",
     officeSub: "No exporting, no re-uploading. Documents, sheets and slides open where they are stored.",
     office: [
-      ["Writer", "Documents with comments, review and PDF export.", "office", "#2C66DD"],
-      ["Sheet", "Shared spreadsheets with data templates.", "operations", "#16A085"],
-      ["Show", "Presentations shared with the same roles.", "teams", "#E8830C"],
-    ] as [string, string, IllustrationKind, string][],
-    moreTitle: "And the rest of the workspace",
-    pills: [["Search", "/products/files"], ["Labels", "/products/files"], ["Preview", "/products/files"], ["Trash recovery", "/products/files"], ["Comments", "/products/office"], ["Templates", "/products/office"], ["Approvals", "/products/workflows"], ["Custom functions", "/products/workflows"], ["Backup", "/services"], ["Cloud import", "/services"], ["External users", "/products/admin"], ["Devices", "/products/admin"]],
-    collectTitle: "Collect files from anyone, account or not",
+      ["Writer", "Documents with comments, review, templates and PDF export."],
+      ["Sheet", "Shared spreadsheets with data templates, under the same folder permissions."],
+      ["Show", "Presentations built where the source files live, shared with the same roles."],
+    ],
+    collectTitle: "Collect files from anyone. Account or not.",
     collectBody: "Send a collection link to a client, supplier or new hire. Their uploads land organised in your workspace, and they never need to sign up.",
     collectCta: "How collection works",
-    adminTitle: "Control that administrators can prove",
+    adminTitle: "Control administrators can prove.",
     adminBody: "Members, groups, external users, data policies and DLP from one console, with an audit trail behind every decision.",
     adminCta: "See administration",
-    intTitle: "Connected to the tools around it",
+    intTitle: "Connected to the tools around it.",
     intSub: "Bring storage you already have, and let your systems react through scoped keys and signed webhooks.",
     intTiles: ["Google Drive", "Microsoft", "Dropbox", "API keys", "Webhooks", "OAuth connections"],
+    more: "Explore",
   },
   ar: {
-    heroTitle: "ملفات فريقك أخيراً في مكان واحد",
+    heroA: "ملفات فريقك.",
+    heroB: "مكان واحد.",
     heroSub: "مجلدات فريق بصلاحيات حقيقية، ومكتب بجانب ملفاتك، وموافقات تسير بالترتيب، ومشاركة تبقى أنت المسيطر عليها.",
-    watch: "شاهد كيف يعمل",
+    heroPanel: "الملفات والمكتب وسير العمل والإدارة تشارك نفس المجلدات ونفس الصلاحيات ونفس سجل التدقيق.",
     caps: ["مجلدات فريق", "صلاحيات بالأدوار", "Writer · Sheet · Show", "سجل إصدارات", "تجميع ملفات", "سير عمل", "حماية وتدقيق", "مفاتيح API وWebhooks"],
-    finderTitle: "اعثر على ما يناسب عملك",
-    finderSub: "اختر طريقة عملك. مساحة العمل واحدة، ونقطة البداية تتغير.",
-    tabs: [
-      { id: "teams", label: "حسب الفريق", color: "#2C66DD", tiles: [["فرق صغيرة", "/solutions/teams"], ["أقسام تنمو", "/solutions/teams"], ["فرق عن بُعد", "/solutions/teams"], ["فرق تتعامل مع عملاء", "/solutions/external-sharing"]] },
-      { id: "function", label: "حسب الوظيفة", color: "#0E7A63", tiles: [["العمليات", "/solutions/operations"], ["الإدارة", "/products/admin"], ["مراجعة المستندات", "/products/office"], ["الموافقات", "/products/workflows"]] },
-      { id: "need", label: "حسب الحاجة", color: "#7A4FA3", tiles: [["مشاركة خارجية آمنة", "/solutions/external-sharing"], ["تجميع ملفات", "/solutions/operations"], ["ربط الأنظمة", "/solutions/developers"], ["حماية البيانات", "/security"]] },
+    builtTitle: "مبني ليدعم كل مرحلة من العمل.",
+    bento: [
+      { name: "الملفات ومجلدات الفريق", desc: "مجلدات شخصية ومجلدات فريق وبحث ومعاينة ووسوم وسجل إصدارات.", href: "/products/files", span: 7, tone: "blue" },
+      { name: "المكتب", desc: "Writer وSheet وShow بجانب الملفات التي تنتمي إليها.", href: "/products/office", span: 5, tone: "char" },
+      { name: "سير العمل", desc: "موافقات ومهام وتشغيلات مدققة بالتسلسل.", href: "/products/workflows", span: 4, tone: "char" },
+      { name: "الإدارة", desc: "أعضاء ومجموعات ومستخدمون خارجيون وسياسات بيانات وحماية من التسرب.", href: "/products/admin", span: 4, tone: "char" },
+      { name: "للمطورين", desc: "مفاتيح مقيدة ومجلدات محصورة وWebhooks موقعة.", href: "/solutions/developers", span: 4, tone: "char" },
     ],
-    officeTitle: "مكتب يعيش مع ملفاتك",
+    stepsTitle: "من الرفع إلى الاعتماد، بالترتيب.",
+    steps: [
+      ["اجمع", "تصل الملفات من الفريق أو من الخارج، بحساب أو دونه."],
+      ["نظّم", "المجلدات والوسوم والصلاحيات تقرر من يرى ماذا."],
+      ["راجع", "التعليقات والتحرير المكتبي على الملف نفسه."],
+      ["وافق", "يوجّه سير العمل كل خطوة إلى الموافق الصحيح."],
+      ["شارك", "روابط ومستخدمون خارجيون بحدود وقابلية إلغاء."],
+    ],
+    finderTitle: "ابدأ من طريقة عملك.",
+    tabs: [
+      { id: "teams", label: "حسب الفريق", tiles: [["فرق صغيرة", "/solutions/teams"], ["أقسام تنمو", "/solutions/teams"], ["فرق عن بُعد", "/solutions/teams"], ["فرق تتعامل مع عملاء", "/solutions/external-sharing"]] },
+      { id: "function", label: "حسب الوظيفة", tiles: [["العمليات", "/solutions/operations"], ["الإدارة", "/products/admin"], ["مراجعة المستندات", "/products/office"], ["الموافقات", "/products/workflows"]] },
+      { id: "need", label: "حسب الحاجة", tiles: [["مشاركة خارجية آمنة", "/solutions/external-sharing"], ["تجميع ملفات", "/solutions/operations"], ["ربط الأنظمة", "/solutions/developers"], ["حماية البيانات", "/security"]] },
+    ],
+    officeTitle: "مكتب يعيش مع ملفاتك.",
     officeSub: "لا تصدير ولا إعادة رفع. المستندات والجداول والشرائح تفتح حيث تُحفظ.",
     office: [
-      ["Writer", "مستندات بتعليقات ومراجعة وتصدير PDF.", "office", "#2C66DD"],
-      ["Sheet", "جداول مشتركة بقوالب بيانات.", "operations", "#16A085"],
-      ["Show", "عروض تُشارك بنفس الأدوار.", "teams", "#E8830C"],
-    ] as [string, string, IllustrationKind, string][],
-    moreTitle: "وبقية مساحة العمل",
-    pills: [["بحث", "/products/files"], ["وسوم", "/products/files"], ["معاينة", "/products/files"], ["استرداد المهملات", "/products/files"], ["تعليقات", "/products/office"], ["قوالب", "/products/office"], ["موافقات", "/products/workflows"], ["دوال مخصصة", "/products/workflows"], ["نسخ احتياطي", "/services"], ["استيراد سحابي", "/services"], ["مستخدمون خارجيون", "/products/admin"], ["أجهزة", "/products/admin"]],
-    collectTitle: "اجمع ملفات من أي شخص، بحساب أو دونه",
+      ["Writer", "مستندات بتعليقات ومراجعة وقوالب وتصدير PDF."],
+      ["Sheet", "جداول مشتركة بقوالب بيانات، تحت نفس صلاحيات المجلد."],
+      ["Show", "عروض تُبنى حيث تعيش الملفات المصدر وتُشارك بنفس الأدوار."],
+    ],
+    collectTitle: "اجمع ملفات من أي شخص. بحساب أو دونه.",
     collectBody: "أرسل رابط مجموعة إلى عميل أو مورد أو موظف جديد. يصل رفعه منظماً إلى مساحة عملك، دون أن يسجل حساباً أبداً.",
     collectCta: "كيف يعمل التجميع",
-    adminTitle: "سيطرة يستطيع المشرف إثباتها",
+    adminTitle: "سيطرة يستطيع المشرف إثباتها.",
     adminBody: "أعضاء ومجموعات ومستخدمون خارجيون وسياسات بيانات وحماية من التسرب من وحدة تحكم واحدة، وسجل تدقيق خلف كل قرار.",
     adminCta: "شاهد الإدارة",
-    intTitle: "متصل بالأدوات من حوله",
+    intTitle: "متصل بالأدوات من حوله.",
     intSub: "أحضر التخزين الذي لديك، ودع أنظمتك تتفاعل عبر مفاتيح مقيدة وWebhooks موقعة.",
     intTiles: ["Google Drive", "Microsoft", "Dropbox", "مفاتيح API", "Webhooks", "اتصالات OAuth"],
+    more: "استكشف",
   },
 } as const;
 
@@ -76,6 +106,7 @@ export function Landing() {
   const t = UI[lang];
   const c = COPY[lang];
   const [tab, setTab] = useState(0);
+  const arrow = lang === "ar" ? "←" : "→";
 
   useEffect(() => {
     try {
@@ -87,136 +118,222 @@ export function Landing() {
 
   return (
     <PublicShell>
-      {/* Hero */}
-      <section style={{ textAlign: "center", paddingTop: 76, paddingBottom: 30 }}>
-        <div className="pub-wrap">
-          <h1 style={{ fontSize: "clamp(38px,6vw,64px)", fontWeight: 800, lineHeight: 1.14, maxWidth: 760, marginInline: "auto" }}>{c.heroTitle}</h1>
-          <p style={{ color: "var(--pub-muted)", fontSize: 20, lineHeight: 1.75, maxWidth: 660, margin: "24px auto 32px" }}>{c.heroSub}</p>
-          <span style={{ display: "inline-flex", gap: 14, flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
-            <Link href="/auth/signup" className="pub-btn pub-btn-blue">{t.create}</Link>
-            <Link href="/auth/login" className="pub-btn pub-btn-black">{t.signIn}</Link>
-          </span>
-          <div style={{ marginTop: 18 }}>
-            <Link href="/products" className="pub-link">▶ {c.watch}</Link>
-          </div>
-          <div className="pub-tilt" style={{ maxWidth: 860, margin: "36px auto 0" }}>
-            <Illustration kind="hero" label={c.heroTitle} />
-          </div>
-        </div>
-      </section>
-
-      {/* Capability strip (real capabilities, no invented logos) */}
-      <section aria-label={c.moreTitle} style={{ paddingBlock: 34, borderBlock: "1px solid var(--pub-line)" }}>
-        <div className="pub-wrap" style={{ display: "flex", flexWrap: "wrap", gap: "14px 34px", justifyContent: "center" }}>
-          {c.caps.map((cap) => (
-            <span key={cap} style={{ fontWeight: 700, color: "var(--pub-muted)", fontSize: 16 }}>{cap}</span>
-          ))}
-        </div>
-      </section>
-
-      {/* Solutions finder */}
-      <section className="pub-reveal" style={{ textAlign: "center", paddingBlock: 84 }}>
-        <div className="pub-wrap">
-          <h2 style={{ fontSize: "clamp(30px,4.5vw,44px)", fontWeight: 800 }}>{c.finderTitle}</h2>
-          <p style={{ color: "var(--pub-muted)", fontSize: 18, lineHeight: 1.7, margin: "16px auto 34px", maxWidth: 560 }}>{c.finderSub}</p>
-          <div role="tablist" aria-label={c.finderTitle} style={{ display: "inline-flex", gap: 6, background: "var(--pub-band)", borderRadius: 999, padding: 6, flexWrap: "wrap", justifyContent: "center" }}>
-            {c.tabs.map((tb, i) => (
-              <button
-                key={tb.id}
-                role="tab"
-                aria-selected={tab === i}
-                onClick={() => setTab(i)}
-                style={{
-                  border: 0, cursor: "pointer", borderRadius: 999, padding: "11px 24px", fontWeight: 700, fontSize: 15.5,
-                  background: tab === i ? "#fff" : "transparent", color: tab === i ? "#17191D" : "var(--pub-muted)",
-                  boxShadow: tab === i ? "0 4px 14px rgba(15,23,42,.12)" : "none", transition: "background .25s,color .25s",
-                }}
-              >
-                {tb.label}
-              </button>
-            ))}
-          </div>
-          <div
-            key={c.tabs[tab].id}
-            style={{ background: c.tabs[tab].color, borderRadius: 24, padding: "clamp(24px,4vw,44px)", marginTop: 30, transition: "background .35s" }}
-          >
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 18 }}>
-              {c.tabs[tab].tiles.map(([label, href]) => (
-                <Link key={label} href={href} style={{ background: "#fff", color: "#17191D", borderRadius: 16, padding: "26px 20px", fontWeight: 700, fontSize: 17, display: "block" }}>
-                  {label}
-                  <span aria-hidden style={{ display: "block", marginTop: 10, color: c.tabs[tab].color }}>{lang === "ar" ? "←" : "→"}</span>
-                </Link>
-              ))}
+      {/* Hero — dark charcoal, silk lines, diagonal blue panel */}
+      <section style={{ position: "relative", background: "var(--charcoal)", color: "#fff", overflow: "hidden" }}>
+        <HairlineGrid />
+        <SilkLines opacity={0.42} />
+        <div className="pub-wrap" style={{ position: "relative", paddingTop: "clamp(64px,9vw,124px)" }}>
+          <p className="pub-label" style={{ color: "var(--blue)", margin: "0 0 26px" }}>IMKAN WorkDrive</p>
+          <h1 className="pub-display" style={{ fontSize: "clamp(46px,8.4vw,118px)", maxWidth: 980 }}>
+            {c.heroA}<br />
+            <span style={{ color: "var(--blue)" }}>{c.heroB}</span>
+          </h1>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 44, alignItems: "end", marginTop: 44 }}>
+            <div style={{ paddingBottom: "clamp(48px,6vw,84px)" }}>
+              <p className="pub-body-d" style={{ fontSize: 17.5, maxWidth: 520, margin: "0 0 34px" }}>{c.heroSub}</p>
+              <span style={{ display: "inline-flex", gap: 14, flexWrap: "wrap" }}>
+                <Link href="/auth/signup" className="pub-btn pub-btn-blue">{t.create}</Link>
+                <Link href="/auth/login" className="pub-btn pub-btn-ghost-d">{t.signIn}</Link>
+              </span>
+            </div>
+            <div className="pub-diag" style={{ background: "var(--blue)", color: "#fff", padding: "clamp(30px,4vw,52px)", paddingInlineStart: "clamp(52px,7vw,96px)", minHeight: 240, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+              <span aria-hidden className="pub-display" style={{ fontSize: "clamp(64px,8vw,110px)", lineHeight: 0.85, opacity: 0.32 }}>01</span>
+              <p style={{ fontSize: 16.5, lineHeight: 1.8, margin: "18px 0 0", maxWidth: 400 }}>{c.heroPanel}</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Office suite */}
-      <section style={{ background: "var(--pub-band)", paddingBlock: 84, textAlign: "center" }}>
+      {/* Capability strip on accent */}
+      <section aria-label={c.builtTitle} style={{ background: "var(--blue)", color: "#fff" }}>
+        <div className="pub-wrap" style={{ display: "flex", flexWrap: "wrap", gap: "10px 26px", paddingBlock: 18, alignItems: "center" }}>
+          {c.caps.map((cap, i) => (
+            <span key={cap} style={{ display: "inline-flex", gap: 26, alignItems: "center", fontWeight: 700, fontSize: 13, letterSpacing: ".08em", textTransform: "uppercase" }}>
+              {cap}
+              {i < c.caps.length - 1 && <span aria-hidden style={{ opacity: 0.5 }}>/</span>}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      {/* Bento services — one accent, rest charcoal, unequal spans */}
+      <section style={{ background: "var(--off)", paddingBlock: "clamp(72px,9vw,120px)" }}>
         <div className="pub-wrap">
-          <h2 className="pub-reveal" style={{ fontSize: "clamp(30px,4.5vw,44px)", fontWeight: 800 }}>{c.officeTitle}</h2>
-          <p style={{ color: "var(--pub-muted)", fontSize: 18, lineHeight: 1.7, margin: "16px auto 44px", maxWidth: 600 }}>{c.officeSub}</p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 22, textAlign: "start" }}>
-            {c.office.map(([name, desc, art, color]) => (
-              <Link key={name} href="/products/office" className="pub-reveal" style={{ background: "var(--pub-card)", border: "1px solid var(--pub-line)", borderRadius: 20, padding: 28, display: "block" }}>
-                <span aria-hidden style={{ width: 52, height: 52, borderRadius: 14, background: color, color: "#fff", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 22 }}>{name[0]}</span>
-                <h3 style={{ fontSize: 23, fontWeight: 800, margin: "18px 0 8px" }}>{name}</h3>
-                <p style={{ color: "var(--pub-muted)", lineHeight: 1.7, margin: "0 0 16px" }}>{desc}</p>
-                <Illustration kind={art} label={name} />
+          <div className="pub-reveal" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 32, alignItems: "end", marginBottom: 48 }}>
+            <h2 className="pub-display" style={{ fontSize: "clamp(34px,4.8vw,64px)", maxWidth: 720 }}>{c.builtTitle}</h2>
+            <p className="pub-label" style={{ color: "var(--muted)", margin: 0, justifySelf: "end" }}>02 — {t.products}</p>
+          </div>
+          <div className="pub-bento">
+            {c.bento.map((b, i) => (
+              <Link
+                key={b.href + b.name}
+                href={b.href}
+                className="pub-card pub-reveal"
+                style={{
+                  gridColumn: `span ${b.span}`,
+                  background: b.tone === "blue" ? "var(--blue)" : "var(--charcoal2)",
+                  color: "#fff",
+                  minHeight: i === 0 ? 300 : 230,
+                }}
+              >
+                <span style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <span aria-hidden style={{ fontSize: 13, fontWeight: 700, letterSpacing: ".18em", opacity: 0.65 }}>0{i + 1}</span>
+                  <span aria-hidden style={{ fontSize: 22 }}>{arrow}</span>
+                </span>
+                <span style={{ marginTop: "auto" }}>
+                  <span className="pub-display" style={{ display: "block", fontSize: i === 0 ? "clamp(28px,3.4vw,44px)" : "clamp(22px,2.4vw,30px)", marginBottom: 12 }}>{b.name}</span>
+                  <span style={{ display: "block", color: b.tone === "blue" ? "#D8E5FC" : "var(--muted-d)", fontSize: 15, lineHeight: 1.75, maxWidth: 460 }}>{b.desc}</span>
+                </span>
               </Link>
             ))}
           </div>
-          <h3 style={{ fontSize: 20, fontWeight: 800, margin: "52px 0 20px" }}>{c.moreTitle}</h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
-            {c.pills.map(([label, href]) => (
-              <Link key={label} href={href} className="pub-pill">{label}</Link>
+        </div>
+      </section>
+
+      {/* Numbered process strip on dark */}
+      <section style={{ background: "var(--ink)", color: "#fff", paddingBlock: "clamp(64px,8vw,104px)", position: "relative", overflow: "hidden" }}>
+        <HairlineGrid />
+        <div className="pub-wrap" style={{ position: "relative" }}>
+          <h2 className="pub-display pub-reveal" style={{ fontSize: "clamp(32px,4.6vw,60px)", maxWidth: 820, marginBottom: 56 }}>{c.stepsTitle}</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", borderTop: "1px solid var(--line-d)" }}>
+            {c.steps.map(([name, desc], i) => (
+              <div key={name} className="pub-reveal" style={{ padding: "30px 22px 8px", borderInlineStart: i ? "1px solid var(--line-d)" : "none" }}>
+                <span aria-hidden className="pub-display" style={{ fontSize: 44, color: i === 3 ? "var(--blue)" : "#fff" }}>0{i + 1}</span>
+                <h3 className="pub-label" style={{ margin: "20px 0 10px", color: "#fff" }}>{name}</h3>
+                <p className="pub-body-d" style={{ fontSize: 14, margin: 0 }}>{desc}</p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Collect */}
-      <section style={{ paddingBlock: 84 }}>
-        <div className="pub-wrap pub-reveal" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 48, alignItems: "center" }}>
-          <div>
-            <h2 style={{ fontSize: "clamp(28px,4vw,40px)", fontWeight: 800, lineHeight: 1.3 }}>{c.collectTitle}</h2>
-            <p style={{ color: "var(--pub-muted)", fontSize: 18, lineHeight: 1.8, margin: "18px 0 26px" }}>{c.collectBody}</p>
-            <Link href="/solutions/external-sharing" className="pub-link">{c.collectCta} {lang === "ar" ? "←" : "→"}</Link>
+      {/* Solutions finder — segmented tabs, diagonal accent panel, row links */}
+      <section style={{ background: "var(--off)", paddingBlock: "clamp(72px,9vw,120px)" }}>
+        <div className="pub-wrap">
+          <div className="pub-reveal" style={{ display: "flex", flexWrap: "wrap", gap: 28, alignItems: "end", justifyContent: "space-between", marginBottom: 44 }}>
+            <h2 className="pub-display" style={{ fontSize: "clamp(34px,4.8vw,64px)" }}>{c.finderTitle}</h2>
+            <div role="tablist" aria-label={c.finderTitle} style={{ display: "inline-flex", gap: 4, background: "var(--charcoal)", borderRadius: 999, padding: 5, flexWrap: "wrap" }}>
+              {c.tabs.map((tb, i) => (
+                <button
+                  key={tb.id}
+                  role="tab"
+                  aria-selected={tab === i}
+                  onClick={() => setTab(i)}
+                  style={{
+                    border: 0, cursor: "pointer", borderRadius: 999, padding: "11px 24px", fontWeight: 700, fontSize: 13,
+                    letterSpacing: ".08em", textTransform: "uppercase",
+                    background: tab === i ? "var(--blue)" : "transparent", color: "#fff", transition: "background .3s",
+                  }}
+                >
+                  {tb.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <Illustration kind="collect" label={c.collectTitle} />
+          <div key={c.tabs[tab].id} className="pub-diag-b" style={{ background: "var(--charcoal)", padding: "clamp(14px,3vw,40px) clamp(24px,5vw,72px) clamp(24px,4vw,52px)", paddingInlineEnd: "clamp(64px,9vw,150px)" }}>
+            {c.tabs[tab].tiles.map(([label, href], i) => (
+              <Link key={label} href={href} className="pub-row-link" style={{ color: "#C9CBCF" }}>
+                <span aria-hidden style={{ fontSize: 13, fontWeight: 700, letterSpacing: ".18em", color: "var(--blue)" }}>0{i + 1}</span>
+                <span className="pub-display" style={{ fontSize: "clamp(24px,3.6vw,44px)", flex: 1 }}>{label}</span>
+                <span aria-hidden className="pub-row-arrow" style={{ fontSize: 26 }}>{arrow}</span>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Admin / security band */}
-      <section style={{ background: "#282828", color: "#F2F4F8", paddingBlock: 84 }}>
-        <div className="pub-wrap pub-reveal" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 48, alignItems: "center" }}>
-          <Illustration kind="security" label={c.adminTitle} />
+      {/* Office — dark, inverted highlighted centre card, unequal widths */}
+      <section style={{ background: "var(--charcoal)", color: "#fff", paddingBlock: "clamp(72px,9vw,120px)", position: "relative", overflow: "hidden" }}>
+        <SilkLines opacity={0.3} />
+        <div className="pub-wrap" style={{ position: "relative" }}>
+          <h2 className="pub-display pub-reveal" style={{ fontSize: "clamp(34px,4.8vw,64px)", maxWidth: 860 }}>{c.officeTitle}</h2>
+          <p className="pub-body-d pub-reveal" style={{ maxWidth: 560, margin: "22px 0 54px" }}>{c.officeSub}</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 16, alignItems: "stretch" }}>
+            {c.office.map(([name, desc], i) => {
+              const inverted = i === 1;
+              return (
+                <Link
+                  key={name}
+                  href="/products/office"
+                  className="pub-card pub-reveal"
+                  style={{
+                    background: inverted ? "var(--off)" : "#242526",
+                    color: inverted ? "var(--ink)" : "#fff",
+                    border: inverted ? "none" : "1px solid var(--line-d)",
+                    minHeight: 340,
+                    transform: inverted ? "translateY(-14px)" : undefined,
+                  }}
+                >
+                  <span aria-hidden className="pub-display" style={{ fontSize: 72, color: "var(--blue)", lineHeight: 0.9 }}>{name[0]}</span>
+                  <span className="pub-display" style={{ display: "block", fontSize: 30, margin: "26px 0 12px" }}>{name}</span>
+                  <span style={{ display: "block", fontSize: 15, lineHeight: 1.8, color: inverted ? "var(--muted)" : "var(--muted-d)" }}>{desc}</span>
+                  <span className="pub-label" style={{ marginTop: "auto", paddingTop: 30, color: "var(--blue)" }}>{c.more} {arrow}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Collect — off-white editorial split with diagonal art */}
+      <section style={{ background: "var(--off)", paddingBlock: "clamp(72px,9vw,120px)" }}>
+        <div className="pub-wrap pub-reveal" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))", gap: "clamp(36px,5vw,72px)", alignItems: "center" }}>
           <div>
-            <h2 style={{ fontSize: "clamp(28px,4vw,40px)", fontWeight: 800, lineHeight: 1.3 }}>{c.adminTitle}</h2>
-            <p style={{ color: "#B9BDC7", fontSize: 18, lineHeight: 1.8, margin: "18px 0 26px" }}>{c.adminBody}</p>
-            <span style={{ display: "inline-flex", gap: 22, flexWrap: "wrap" }}>
-              <Link href="/products/admin" style={{ color: "#8FB4F5", fontWeight: 700 }}>{c.adminCta} {lang === "ar" ? "←" : "→"}</Link>
-              <Link href="/security" style={{ color: "#8FB4F5", fontWeight: 700 }}>{t.security} {lang === "ar" ? "←" : "→"}</Link>
+            <p className="pub-label" style={{ color: "var(--blue)", margin: "0 0 20px" }}>03 — {t.external}</p>
+            <h2 className="pub-display" style={{ fontSize: "clamp(32px,4.4vw,58px)" }}>{c.collectTitle}</h2>
+            <p className="pub-body" style={{ fontSize: 16.5, maxWidth: 500, margin: "24px 0 32px" }}>{c.collectBody}</p>
+            <Link href="/solutions/external-sharing" className="pub-arrow-link">{c.collectCta} <span aria-hidden>{arrow}</span></Link>
+          </div>
+          <div className="pub-diag pub-drift">
+            <Illustration kind="collect" label={c.collectTitle} />
+          </div>
+        </div>
+      </section>
+
+      {/* Admin / security — charcoal band */}
+      <section style={{ background: "var(--ink)", color: "#fff", paddingBlock: "clamp(72px,9vw,120px)", position: "relative", overflow: "hidden" }}>
+        <HairlineGrid />
+        <div className="pub-wrap pub-reveal" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))", gap: "clamp(36px,5vw,72px)", alignItems: "center" }}>
+          <div className="pub-diag-b">
+            <Illustration kind="security" label={c.adminTitle} />
+          </div>
+          <div>
+            <p className="pub-label" style={{ color: "var(--blue)", margin: "0 0 20px" }}>04 — {t.admin}</p>
+            <h2 className="pub-display" style={{ fontSize: "clamp(32px,4.4vw,58px)" }}>{c.adminTitle}</h2>
+            <p className="pub-body-d" style={{ fontSize: 16.5, maxWidth: 500, margin: "24px 0 32px" }}>{c.adminBody}</p>
+            <span style={{ display: "inline-flex", gap: 34, flexWrap: "wrap" }}>
+              <Link href="/products/admin" className="pub-arrow-link" style={{ color: "#fff" }}>{c.adminCta} <span aria-hidden>{arrow}</span></Link>
+              <Link href="/security" className="pub-arrow-link" style={{ color: "#fff" }}>{t.security} <span aria-hidden>{arrow}</span></Link>
             </span>
           </div>
         </div>
       </section>
 
-      {/* Integrations */}
-      <section style={{ background: "#101216", color: "#F2F4F8", paddingBlock: 84, textAlign: "center" }}>
+      {/* Integrations — off-white, monochrome tiles, one accent */}
+      <section style={{ background: "var(--off)", paddingBlock: "clamp(72px,9vw,120px)" }}>
         <div className="pub-wrap">
-          <h2 className="pub-reveal" style={{ fontSize: "clamp(30px,4.5vw,44px)", fontWeight: 800 }}>{c.intTitle}</h2>
-          <p style={{ color: "#AEB6C4", fontSize: 18, lineHeight: 1.7, margin: "16px auto 44px", maxWidth: 620 }}>{c.intSub}</p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 18, maxWidth: 900, marginInline: "auto" }}>
-            {c.intTiles.map((name) => (
-              <Link key={name} href="/services" style={{ background: "#fff", color: "#17191D", borderRadius: 18, padding: "30px 14px", fontWeight: 700, display: "block" }}>
-                {name}
+          <div className="pub-reveal" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 32, alignItems: "end", marginBottom: 48 }}>
+            <h2 className="pub-display" style={{ fontSize: "clamp(34px,4.8vw,64px)" }}>{c.intTitle}</h2>
+            <p className="pub-body" style={{ margin: 0, maxWidth: 460, justifySelf: "end" }}>{c.intSub}</p>
+          </div>
+          <div className="pub-bento">
+            {c.intTiles.map((name, i) => (
+              <Link
+                key={name}
+                href="/services"
+                className="pub-card pub-reveal"
+                style={{
+                  gridColumn: `span ${i === 0 ? 5 : i === 1 ? 4 : i === 2 ? 3 : 4}`,
+                  background: i === 3 ? "var(--blue)" : "var(--paper)",
+                  color: i === 3 ? "#fff" : "var(--ink)",
+                  border: i === 3 ? "none" : "1px solid var(--line)",
+                  minHeight: 168,
+                }}
+              >
+                <span aria-hidden style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".18em", opacity: 0.55 }}>0{i + 1}</span>
+                <span className="pub-display" style={{ marginTop: "auto", fontSize: "clamp(20px,2.2vw,28px)" }}>{name}</span>
               </Link>
             ))}
-          </div>
-          <div style={{ maxWidth: 640, margin: "44px auto 0" }}>
-            <Illustration kind="integrations" label={c.intTitle} />
           </div>
         </div>
       </section>

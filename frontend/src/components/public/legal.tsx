@@ -54,13 +54,21 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
   const doc = TEXT[lang][kind];
   return (
     <PublicShell>
-      <section style={{ paddingBlock: 72 }}>
-        <div className="pub-wrap" style={{ maxWidth: 820 }}>
-          <h1 style={{ fontSize: "clamp(32px,5vw,48px)", fontWeight: 800, marginBottom: 36 }}>{doc.title}</h1>
-          {doc.sections.map(([heading, body]) => (
-            <div key={heading} style={{ marginBottom: 30 }}>
-              <h2 style={{ fontSize: 21, fontWeight: 800, marginBottom: 10 }}>{heading}</h2>
-              <p style={{ color: "var(--pub-muted)", fontSize: 17, lineHeight: 1.85, margin: 0 }}>{body}</p>
+      <section style={{ background: "var(--charcoal)", color: "#fff", paddingBlock: "clamp(56px,8vw,104px)" }}>
+        <div className="pub-wrap">
+          <p className="pub-label" style={{ color: "var(--blue)", margin: "0 0 22px" }}>IMKAN WorkDrive</p>
+          <h1 className="pub-display" style={{ fontSize: "clamp(38px,6.4vw,88px)" }}>{doc.title}</h1>
+        </div>
+      </section>
+      <section style={{ background: "var(--off)", paddingBlock: "clamp(48px,7vw,88px)" }}>
+        <div className="pub-wrap" style={{ maxWidth: 980 }}>
+          {doc.sections.map(([heading, body], i) => (
+            <div key={heading} className="pub-reveal" style={{ display: "grid", gridTemplateColumns: "64px 1fr", gap: 24, paddingBlock: 30, borderTop: "1px solid var(--line)" }}>
+              <span aria-hidden className="pub-display" style={{ fontSize: 26, color: "var(--blue)" }}>0{i + 1}</span>
+              <div>
+                <h2 className="pub-display" style={{ fontSize: "clamp(20px,2.6vw,30px)", marginBottom: 12 }}>{heading}</h2>
+                <p className="pub-body" style={{ fontSize: 16.5, margin: 0, maxWidth: 680 }}>{body}</p>
+              </div>
             </div>
           ))}
         </div>
