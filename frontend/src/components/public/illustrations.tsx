@@ -1,402 +1,189 @@
 /**
- * Original flat illustrations for the public pages.
- * Designed scenes (people around oversized folders / documents / shields),
- * drawn as inline SVG in the IMKAN palette. Not screenshots, not stock,
- * not copied from any reference site.
+ * Original monochrome + blue geometric artwork for the public pages.
+ * Reference style: oversized folder/document geometry, diagonal panels,
+ * abstract flowing silk lines — inline SVG, one accent only.
+ * Not screenshots, not stock, not copied from any reference site.
  */
 
 export type IllustrationKind =
-  | "hero"
-  | "files"
-  | "office"
-  | "workflows"
-  | "admin"
-  | "teams"
-  | "operations"
-  | "external"
-  | "developers"
-  | "services"
-  | "security"
-  | "collect"
-  | "integrations";
+  | "hero" | "files" | "office" | "workflows" | "admin" | "teams"
+  | "operations" | "external" | "developers" | "services" | "security"
+  | "collect" | "integrations";
 
 const BLUE = "#2C66DD";
-const BLUE_DARK = "#184091";
-const BLUE_PALE = "#DCE9FD";
-const CHARCOAL = "#282828";
-const YELLOW = "#F5B301";
-const GREEN = "#16A085";
-const CORAL = "#EF6A5A";
-const LILAC = "#B9A7E6";
-const PINK = "#F6CBD8";
+const INK = "#111214";
+const CHAR = "#2A2B2D";
+const GREY = "#8A8D91";
+const PALE = "#E9E4D8";
+const WHITE = "#FFFFFF";
 
-function Person({
-  x,
-  y,
-  scale = 1,
-  skin = "#C68642",
-  hair = "#2B2118",
-  shirt = BLUE,
-  pants = CHARCOAL,
-  flip = false,
-  arm = "down",
-}: {
-  x: number;
-  y: number;
-  scale?: number;
-  skin?: string;
-  hair?: string;
-  shirt?: string;
-  pants?: string;
-  flip?: boolean;
-  arm?: "down" | "up" | "point" | "hold";
-}) {
-  const armPath =
-    arm === "up"
-      ? "M14 -52 L34 -78"
-      : arm === "point"
-        ? "M14 -52 L40 -56"
-        : arm === "hold"
-          ? "M14 -50 L34 -38"
-          : "M14 -52 L24 -28";
+/** Abstract flowing silk lines (dark-hero backdrop). */
+export function SilkLines({ stroke = WHITE, opacity = 0.5 }: { stroke?: string; opacity?: number }) {
+  const paths = [
+    "M-40 300 C 220 120, 420 430, 700 240 S 1120 60, 1280 210",
+    "M-40 350 C 240 180, 440 480, 720 300 S 1140 120, 1280 270",
+    "M-40 400 C 260 240, 460 530, 740 360 S 1160 180, 1280 330",
+    "M-40 250 C 200 60, 400 380, 680 180 S 1100 10, 1280 150",
+    "M-40 450 C 280 300, 480 580, 760 420 S 1180 240, 1280 390",
+  ];
   return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
-      {/* legs */}
-      <path d="M-6 -34 L-10 0" stroke={pants} strokeWidth="11" strokeLinecap="round" />
-      <path d="M8 -34 L14 0" stroke={pants} strokeWidth="11" strokeLinecap="round" />
-      {/* shoes */}
-      <ellipse cx="-12" cy="2" rx="8" ry="3.5" fill={CHARCOAL} />
-      <ellipse cx="16" cy="2" rx="8" ry="3.5" fill={CHARCOAL} />
-      {/* torso */}
-      <path d="M-15 -34 Q-17 -66 0 -68 Q17 -66 15 -34 Q0 -28 -15 -34 Z" fill={shirt} />
-      {/* far arm */}
-      <path d="M-14 -54 L-26 -32" stroke={shirt} strokeWidth="10" strokeLinecap="round" />
-      <circle cx="-27" cy="-30" r="5" fill={skin} />
-      {/* near arm */}
-      <path d={armPath} stroke={shirt} strokeWidth="10" strokeLinecap="round" fill="none" />
-      <circle
-        cx={arm === "up" ? 35 : arm === "point" ? 42 : arm === "hold" ? 36 : 25}
-        cy={arm === "up" ? -80 : arm === "point" ? -56 : arm === "hold" ? -37 : -26}
-        r="5.5"
-        fill={skin}
-      />
-      {/* head + hair */}
-      <circle cx="0" cy="-82" r="14" fill={skin} />
-      <path d="M-14 -84 Q-13 -99 1 -99 Q15 -98 14 -83 Q7 -91 -2 -90 Q-10 -89 -14 -84 Z" fill={hair} />
+    <svg className="pub-silk" viewBox="0 0 1240 560" preserveAspectRatio="xMidYMid slice" aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity, pointerEvents: "none" }}>
+      {paths.map((d, i) => (
+        <path key={d} d={d} fill="none" stroke={i === 1 ? BLUE : stroke} strokeWidth={i === 1 ? 2.4 : 1.3} style={{ animationDelay: `${i * 0.18}s` }} />
+      ))}
+    </svg>
+  );
+}
+
+/** Hairline editorial grid overlay. */
+export function HairlineGrid({ dark = true }: { dark?: boolean }) {
+  return (
+    <svg aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} preserveAspectRatio="none" viewBox="0 0 1200 600">
+      {[200, 400, 600, 800, 1000].map((x) => (
+        <line key={x} x1={x} y1="0" x2={x} y2="600" stroke={dark ? WHITE : INK} strokeOpacity="0.07" />
+      ))}
+      {[150, 300, 450].map((y) => (
+        <line key={y} x1="0" y1={y} x2="1200" y2={y} stroke={dark ? WHITE : INK} strokeOpacity="0.05" />
+      ))}
+    </svg>
+  );
+}
+
+function Folder({ x, y, s, fill, line }: { x: number; y: number; s: number; fill: string; line?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M0 26 L0 150 L210 150 L210 44 L96 44 L78 26 Z" fill={fill} stroke={line ?? "none"} strokeWidth={line ? 3 : 0} />
+      <path d="M0 62 L210 62" stroke={line ?? "rgba(0,0,0,.18)"} strokeWidth="3" />
     </g>
   );
 }
 
-function BigFolder({ x, y, scale = 1, body = BLUE, tab = "#6B9BF0" }: { x: number; y: number; scale?: number; body?: string; tab?: string }) {
+function Doc({ x, y, s, fill, lines = GREY }: { x: number; y: number; s: number; fill: string; lines?: string }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      <path d="M-78 -38 Q-78 -50 -66 -50 L-28 -50 L-14 -34 L66 -34 Q78 -34 78 -22 L78 44 Q78 56 66 56 L-66 56 Q-78 56 -78 44 Z" fill={tab} />
-      <rect x="-84" y="-26" width="168" height="88" rx="14" fill={body} />
-      <rect x="-84" y="-26" width="168" height="20" rx="10" fill="#FFFFFF" opacity="0.14" />
-      <circle cx="52" cy="30" r="17" fill="#FFFFFF" />
-      <path d="M43 30 L50 37 L62 23" stroke={GREEN} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
-  );
-}
-
-function DocCard({ x, y, rotate = 0, accent = CORAL, lines = 4 }: { x: number; y: number; rotate?: number; accent?: string; lines?: number }) {
-  return (
-    <g transform={`translate(${x} ${y}) rotate(${rotate})`}>
-      <rect x="-34" y="-46" width="68" height="92" rx="9" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-      <path d="M14 -46 L34 -26 L14 -26 Z" fill={BLUE_PALE} />
-      <rect x="-22" y="-32" width="26" height="8" rx="4" fill={accent} />
-      {Array.from({ length: lines }).map((_, i) => (
-        <rect key={i} x="-22" y={-14 + i * 14} width={i === lines - 1 ? 28 : 44} height="6" rx="3" fill="#D8DEE9" />
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M0 0 L92 0 L128 36 L128 168 L0 168 Z" fill={fill} />
+      <path d="M92 0 L92 36 L128 36" fill="rgba(0,0,0,.16)" />
+      {[58, 82, 106, 130].map((yy, i) => (
+        <rect key={yy} x="18" y={yy} width={i === 3 ? 52 : 92} height="7" fill={lines} opacity={0.75} />
       ))}
     </g>
   );
 }
 
-function ChatBubble({ x, y, flip = false }: { x: number; y: number; flip?: boolean }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
-      <path d="M-30 -18 Q-30 -28 -20 -28 L22 -28 Q32 -28 32 -18 L32 8 Q32 18 22 18 L-8 18 L-22 32 L-20 18 L-20 18 Q-30 18 -30 8 Z" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-      <circle cx="-13" cy="-5" r="4.5" fill={BLUE} />
-      <circle cx="1" cy="-5" r="4.5" fill={YELLOW} />
-      <circle cx="15" cy="-5" r="4.5" fill={GREEN} />
-    </g>
-  );
+function Scene({ kind }: { kind: IllustrationKind }) {
+  switch (kind) {
+    case "hero":
+    case "files":
+      return (
+        <>
+          <Folder x={70} y={150} s={1.55} fill={CHAR} line={GREY} />
+          <Folder x={300} y={96} s={1.9} fill={BLUE} />
+          <Doc x={520} y={70} s={1.35} fill={WHITE} />
+          <circle cx="660" cy="330" r="46" fill="none" stroke={WHITE} strokeWidth="3" />
+          <path d="M640 330 l14 14 l28 -30" fill="none" stroke={BLUE} strokeWidth="7" strokeLinecap="square" />
+        </>
+      );
+    case "office":
+      return (
+        <>
+          <Doc x={90} y={80} s={1.7} fill={WHITE} />
+          <rect x="360" y="110" width="300" height="220" fill={CHAR} stroke={GREY} strokeWidth="3" />
+          {[0, 1, 2, 3].map((r) => [0, 1, 2].map((c) => (
+            <rect key={`${r}-${c}`} x={378 + c * 94} y={128 + r * 48} width="78" height="34" fill={r === 1 && c === 1 ? BLUE : "#3A3B3D"} />
+          )))}
+          <path d="M120 420 L300 420 L240 330 Z" fill={BLUE} />
+        </>
+      );
+    case "workflows":
+    case "operations":
+      return (
+        <>
+          {[0, 1, 2, 3].map((i) => (
+            <g key={i}>
+              <rect x={70 + i * 175} y={i % 2 ? 250 : 130} width="128" height="128" fill={i === 1 ? BLUE : CHAR} stroke={i === 1 ? "none" : GREY} strokeWidth="3" />
+              <text x={92 + i * 175} y={(i % 2 ? 250 : 130) + 82} fontSize="52" fontWeight="800" fill={WHITE} fontFamily="Arial">0{i + 1}</text>
+              {i < 3 && <path d={`M${198 + i * 175} ${i % 2 ? 300 : 200} L${245 + i * 175} ${i % 2 ? 220 : 280}`} stroke={GREY} strokeWidth="3" strokeDasharray="7 7" />}
+            </g>
+          ))}
+        </>
+      );
+    case "admin":
+    case "security":
+      return (
+        <>
+          <path d="M400 60 L560 120 L560 280 C560 390 490 450 400 490 C310 450 240 390 240 280 L240 120 Z" fill={CHAR} stroke={GREY} strokeWidth="3" />
+          <path d="M400 110 L510 152 L510 278 C510 358 460 404 400 436 C340 404 290 358 290 278 L290 152 Z" fill={BLUE} />
+          <rect x="362" y="252" width="76" height="62" fill={WHITE} />
+          <path d="M378 252 v-26 a22 22 0 0 1 44 0 v26" fill="none" stroke={WHITE} strokeWidth="11" />
+          <circle cx="400" cy="278" r="9" fill={INK} />
+          <Doc x={90} y={250} s={1.05} fill={PALE} />
+          <Doc x={600} y={250} s={1.05} fill={PALE} />
+        </>
+      );
+    case "teams":
+      return (
+        <>
+          {([[150, 190, CHAR], [330, 130, BLUE], [510, 190, CHAR]] as [number, number, string][]).map(([cx, cy, fill], i) => (
+            <g key={i}>
+              <circle cx={cx} cy={cy} r="58" fill={fill} stroke={fill === BLUE ? "none" : GREY} strokeWidth="3" />
+              <path d={`M${cx - 78} 430 C ${cx - 78} 330, ${cx + 78} 330, ${cx + 78} 430 Z`} fill={fill} stroke={fill === BLUE ? "none" : GREY} strokeWidth="3" />
+            </g>
+          ))}
+          <Folder x={285} y={330} s={0.95} fill={WHITE} />
+        </>
+      );
+    case "external":
+    case "collect":
+      return (
+        <>
+          <path d="M110 400 L690 400 L620 500 L180 500 Z" fill={CHAR} stroke={GREY} strokeWidth="3" />
+          <Doc x={180} y={90} s={1.25} fill={WHITE} />
+          <Doc x={350} y={50} s={1.45} fill={BLUE} lines={WHITE} />
+          <Doc x={530} y={110} s={1.15} fill={PALE} />
+          <path d="M400 300 v70 M372 344 l28 30 l28 -30" stroke={WHITE} strokeWidth="9" fill="none" strokeLinecap="square" />
+        </>
+      );
+    case "developers":
+      return (
+        <>
+          <rect x="110" y="90" width="580" height="340" fill={INK} stroke={GREY} strokeWidth="3" />
+          <rect x="110" y="90" width="580" height="46" fill={CHAR} />
+          {[150, 190, 230].map((cx, i) => <circle key={cx} cx={cx} cy="113" r="10" fill={i === 0 ? BLUE : GREY} />)}
+          <text x="155" y="235" fontSize="54" fontWeight="800" fill={BLUE} fontFamily="monospace">{"{ }"}</text>
+          {[275, 320, 365].map((y, i) => <rect key={y} x="155" y={y} width={[420, 320, 470][i]} height="14" fill={i === 1 ? BLUE : "#3A3B3D"} />)}
+          <circle cx="610" cy="235" r="34" fill="none" stroke={WHITE} strokeWidth="8" />
+          <path d="M634 258 L686 310" stroke={WHITE} strokeWidth="14" strokeLinecap="square" />
+        </>
+      );
+    case "services":
+    case "integrations":
+      return (
+        <>
+          <circle cx="400" cy="270" r="105" fill={BLUE} />
+          <Folder x={312} y={196} s={0.85} fill={WHITE} />
+          {([[150, 120], [650, 120], [150, 420], [650, 420]] as [number, number][]).map(([cx, cy], i) => (
+            <g key={i}>
+              <path d={`M400 270 L${cx} ${cy}`} stroke={GREY} strokeWidth="3" strokeDasharray="8 8" />
+              <rect x={cx - 52} y={cy - 52} width="104" height="104" fill={CHAR} stroke={GREY} strokeWidth="3" />
+              <circle cx={cx} cy={cy} r="17" fill={i === 0 ? BLUE : WHITE} />
+            </g>
+          ))}
+        </>
+      );
+    default:
+      return <Folder x={240} y={150} s={1.6} fill={BLUE} />;
+  }
 }
 
-function Shield({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+export function Illustration({ kind, label, dark = true }: { kind: IllustrationKind; label: string; dark?: boolean }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      <path d="M0 -72 L56 -50 L56 6 Q56 52 0 76 Q-56 52 -56 6 L-56 -50 Z" fill={BLUE} />
-      <path d="M0 -72 L56 -50 L56 6 Q56 52 0 76 Z" fill={BLUE_DARK} opacity="0.45" />
-      <path d="M-24 2 L-6 20 L28 -20" stroke="#FFFFFF" strokeWidth="10" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
-  );
-}
-
-function Gear({ x, y, r = 30, fill = YELLOW }: { x: number; y: number; r?: number; fill?: string }) {
-  const teeth = Array.from({ length: 8 }).map((_, i) => {
-    const a = (i * Math.PI) / 4;
-    return (
-      <rect
-        key={i}
-        x={-r * 0.18}
-        y={-r * 1.28}
-        width={r * 0.36}
-        height={r * 0.5}
-        rx={r * 0.12}
-        fill={fill}
-        transform={`rotate(${(a * 180) / Math.PI})`}
-      />
-    );
-  });
-  return (
-    <g transform={`translate(${x} ${y})`} className="wdpub-spin-slow" style={{ transformOrigin: `${x}px ${y}px` }}>
-      {teeth}
-      <circle r={r} fill={fill} />
-      <circle r={r * 0.45} fill="#FFFFFF" />
-    </g>
-  );
-}
-
-function ChartCard({ x, y }: { x: number; y: number }) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <rect x="-58" y="-44" width="116" height="88" rx="12" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-      <rect x="-42" y="6" width="14" height="24" rx="4" fill={BLUE_PALE} />
-      <rect x="-18" y="-8" width="14" height="38" rx="4" fill={BLUE} />
-      <rect x="6" y="-20" width="14" height="50" rx="4" fill={GREEN} />
-      <rect x="30" y="-30" width="14" height="60" rx="4" fill={YELLOW} />
-      <path d="M-42 2 L-11 -14 L13 -26 L37 -36" stroke={CORAL} strokeWidth="4" fill="none" strokeLinecap="round" />
-    </g>
-  );
-}
-
-function KeyBadge({ x, y }: { x: number; y: number }) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <circle r="34" fill={CHARCOAL} />
-      <circle cx="-8" cy="-6" r="11" fill="none" stroke={YELLOW} strokeWidth="6" />
-      <path d="M0 2 L20 22 M14 16 L22 10 M8 10 L15 4" stroke={YELLOW} strokeWidth="6" strokeLinecap="round" />
-    </g>
-  );
-}
-
-function Backdrop({ tone = "#EFF4FE" }: { tone?: string }) {
-  return (
-    <>
-      <ellipse cx="300" cy="318" rx="258" ry="34" fill={tone} />
-      <circle cx="84" cy="86" r="34" fill={PINK} opacity="0.55" />
-      <circle cx="528" cy="70" r="22" fill={BLUE_PALE} />
-      <circle cx="492" cy="150" r="7" fill={YELLOW} />
-      <circle cx="108" cy="196" r="6" fill={GREEN} />
-      <path d="M58 150 q10 -12 20 0 q10 12 20 0" stroke={LILAC} strokeWidth="5" fill="none" strokeLinecap="round" />
-      <path d="M500 236 q10 -12 20 0 q10 12 20 0" stroke={CORAL} strokeWidth="5" fill="none" strokeLinecap="round" opacity="0.7" />
-    </>
-  );
-}
-
-const SCENES: Record<IllustrationKind, React.ReactNode> = {
-  hero: (
-    <>
-      <Backdrop />
-      <g className="wdpub-float">
-        <DocCard x={196} y={128} rotate={-9} accent={CORAL} />
-      </g>
-      <g className="wdpub-float-late">
-        <DocCard x={412} y={118} rotate={8} accent={GREEN} lines={3} />
-      </g>
-      <BigFolder x={302} y={238} scale={1.18} />
-      <Person x={128} y={322} scale={1.12} shirt={YELLOW} pants="#31517D" arm="point" />
-      <Person x={478} y={322} scale={1.12} skin="#8D5524" hair="#17110C" shirt={GREEN} pants={CHARCOAL} flip arm="up" />
-      <ChatBubble x={452} y={196} />
-      <circle cx="150" cy="238" r="17" fill={BLUE} />
-      <path d="M150 228 v14 M143 236 l7 7 7-7" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </>
-  ),
-  files: (
-    <>
-      <Backdrop tone="#EAF6F2" />
-      <BigFolder x={238} y={226} scale={1.05} body={GREEN} tab="#4FBFA8" />
-      <BigFolder x={392} y={252} scale={0.82} body={BLUE} tab="#6B9BF0" />
-      <g className="wdpub-float"><DocCard x={150} y={120} rotate={-8} accent={BLUE} /></g>
-      <g className="wdpub-float-late"><DocCard x={466} y={126} rotate={9} accent={YELLOW} lines={3} /></g>
-      <Person x={104} y={322} shirt={CORAL} pants="#31517D" arm="hold" />
-      <Person x={512} y={322} skin="#F1C27D" hair="#5B3A1E" shirt={BLUE} flip arm="point" />
-    </>
-  ),
-  office: (
-    <>
-      <Backdrop tone="#FFF3E2" />
-      <g transform="translate(300 196)">
-        <rect x="-118" y="-118" width="236" height="236" rx="20" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-        <rect x="-118" y="-118" width="236" height="40" rx="20" fill={BLUE} />
-        <circle cx="-92" cy="-98" r="7" fill="#fff" opacity="0.85" />
-        <circle cx="-68" cy="-98" r="7" fill={YELLOW} />
-        <rect x="-92" y="-58" width="110" height="13" rx="6.5" fill={CHARCOAL} opacity="0.8" />
-        {[0, 1, 2, 3].map((i) => (
-          <rect key={i} x="-92" y={-30 + i * 26} width={i === 3 ? 104 : 184} height="10" rx="5" fill="#D8DEE9" />
-        ))}
-        <rect x="34" y="62" width="58" height="34" rx="9" fill={GREEN} />
-        <path d="M48 79 l10 10 l20 -20" stroke="#fff" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-      <Person x={118} y={322} scale={1.05} shirt={BLUE} arm="point" />
-      <Person x={492} y={322} scale={1.05} skin="#8D5524" hair="#17110C" shirt={CORAL} flip arm="hold" />
-      <ChatBubble x={478} y={118} />
-      <g className="wdpub-float"><DocCard x={126} y={116} rotate={-10} accent={GREEN} lines={3} /></g>
-    </>
-  ),
-  workflows: (
-    <>
-      <Backdrop tone="#F1ECFC" />
-      <path d="M118 250 C 200 150, 250 300, 330 200 S 470 130, 500 210" stroke={LILAC} strokeWidth="6" fill="none" strokeDasharray="2 14" strokeLinecap="round" />
-      <Gear x={176} y={208} r={38} fill={YELLOW} />
-      <Gear x={300} y={252} r={28} fill={BLUE} />
-      <Gear x={428} y={182} r={44} fill={GREEN} />
-      <circle cx="300" cy="120" r="26" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-      <path d="M288 120 l9 9 l17 -18" stroke={GREEN} strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <Person x={108} y={322} shirt={LILAC} pants={CHARCOAL} arm="up" />
-      <Person x={508} y={322} skin="#F1C27D" hair="#3B2A20" shirt={BLUE} flip arm="point" />
-    </>
-  ),
-  admin: (
-    <>
-      <Backdrop />
-      <Shield x={300} y={196} scale={1.15} />
-      <g className="wdpub-float"><KeyBadge x={168} y={132} /></g>
-      <g className="wdpub-float-late"><ChartCard x={448} y={140} /></g>
-      <Person x={122} y={322} scale={1.05} shirt={CHARCOAL} pants="#31517D" arm="point" />
-      <Person x={486} y={322} scale={1.05} skin="#8D5524" hair="#17110C" shirt={YELLOW} flip arm="hold" />
-    </>
-  ),
-  teams: (
-    <>
-      <Backdrop tone="#EAF6F2" />
-      <BigFolder x={300} y={244} scale={1.02} />
-      <Person x={150} y={322} scale={1.08} shirt={BLUE} arm="point" />
-      <Person x={232} y={330} scale={0.96} skin="#F1C27D" hair="#5B3A1E" shirt={CORAL} arm="up" />
-      <Person x={386} y={330} scale={0.96} skin="#8D5524" hair="#17110C" shirt={GREEN} flip arm="hold" />
-      <Person x={466} y={322} scale={1.08} skin="#C68642" hair="#241A12" shirt={YELLOW} pants="#31517D" flip arm="point" />
-      <ChatBubble x={176} y={128} />
-      <ChatBubble x={438} y={112} flip />
-    </>
-  ),
-  operations: (
-    <>
-      <Backdrop tone="#FFF3E2" />
-      <ChartCard x={300} y={158} />
-      <Gear x={150} y={238} r={30} fill={BLUE} />
-      <Gear x={458} y={242} r={24} fill={YELLOW} />
-      <g className="wdpub-float"><DocCard x={196} y={104} rotate={-8} accent={GREEN} lines={3} /></g>
-      <Person x={118} y={322} shirt={GREEN} arm="point" />
-      <Person x={496} y={322} skin="#8D5524" hair="#17110C" shirt={BLUE} flip arm="up" />
-      <path d="M212 286 h176" stroke="#D8DEE9" strokeWidth="8" strokeLinecap="round" />
-      <circle cx="248" cy="286" r="13" fill={BLUE} />
-      <circle cx="316" cy="286" r="13" fill={YELLOW} />
-      <circle cx="384" cy="286" r="13" fill={GREEN} />
-    </>
-  ),
-  external: (
-    <>
-      <Backdrop tone="#FDECEA" />
-      <g transform="translate(300 190)">
-        <rect x="-96" y="-66" width="192" height="132" rx="16" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-        <path d="M-96 -50 L0 22 L96 -50" stroke={CORAL} strokeWidth="8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="70" cy="44" r="24" fill={GREEN} />
-        <path d="M58 44 l9 9 l17 -18" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-      <g className="wdpub-float"><DocCard x={142} y={128} rotate={-10} accent={CORAL} lines={3} /></g>
-      <Person x={116} y={322} shirt={CORAL} arm="hold" />
-      <Person x={494} y={322} skin="#F1C27D" hair="#5B3A1E" shirt={BLUE} flip arm="point" />
-      <path d="M168 236 q60 -34 104 -18" stroke={LILAC} strokeWidth="5" fill="none" strokeDasharray="1 12" strokeLinecap="round" />
-    </>
-  ),
-  developers: (
-    <>
-      <Backdrop tone="#ECEFF5" />
-      <g transform="translate(300 192)">
-        <rect x="-128" y="-96" width="256" height="192" rx="18" fill={CHARCOAL} />
-        <circle cx="-102" cy="-70" r="7" fill={CORAL} />
-        <circle cx="-78" cy="-70" r="7" fill={YELLOW} />
-        <circle cx="-54" cy="-70" r="7" fill={GREEN} />
-        <path d="M-84 -28 L-48 2 L-84 32" stroke={BLUE_PALE} strokeWidth="10" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M84 -28 L48 2 L84 32" stroke={BLUE_PALE} strokeWidth="10" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M14 -38 L-14 42" stroke={YELLOW} strokeWidth="10" strokeLinecap="round" />
-      </g>
-      <g className="wdpub-float"><KeyBadge x={142} y={120} /></g>
-      <Person x={112} y={322} shirt={BLUE} arm="point" />
-      <Person x={500} y={322} skin="#8D5524" hair="#17110C" shirt={GREEN} flip arm="hold" />
-    </>
-  ),
-  services: (
-    <>
-      <Backdrop />
-      <g transform="translate(300 168)">
-        <path d="M-96 34 a52 52 0 0 1 8-103 a66 66 0 0 1 124-14 a48 48 0 0 1 62 44 a44 44 0 0 1 -20 73 Z" fill={BLUE_PALE} />
-        <path d="M0 -34 v62 M-24 4 l24 26 l24-26" stroke={BLUE} strokeWidth="11" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-      <BigFolder x={186} y={268} scale={0.72} body={GREEN} tab="#4FBFA8" />
-      <BigFolder x={420} y={268} scale={0.72} />
-      <Person x={104} y={322} shirt={YELLOW} pants="#31517D" arm="up" />
-      <Person x={512} y={322} skin="#F1C27D" hair="#5B3A1E" shirt={CORAL} flip arm="point" />
-    </>
-  ),
-  security: (
-    <>
-      <Backdrop tone="#ECEFF5" />
-      <Shield x={258} y={198} scale={1.22} />
-      <g transform="translate(414 226)">
-        <rect x="-52" y="-18" width="104" height="88" rx="16" fill={CHARCOAL} />
-        <path d="M-30 -18 v-22 a30 30 0 0 1 60 0 v22" stroke={CHARCOAL} strokeWidth="14" fill="none" />
-        <circle cy="20" r="13" fill={YELLOW} />
-        <rect x="-5" y="20" width="10" height="26" rx="5" fill={YELLOW} />
-      </g>
-      <Person x={110} y={322} shirt={BLUE} arm="point" />
-      <Person x={516} y={322} skin="#8D5524" hair="#17110C" shirt={GREEN} flip arm="hold" />
-      <g className="wdpub-float"><DocCard x={452} y={104} rotate={9} accent={BLUE} lines={3} /></g>
-    </>
-  ),
-  collect: (
-    <>
-      <Backdrop tone="#FDECEA" />
-      <g transform="translate(300 250)">
-        <path d="M-110 -34 h220 l-22 104 q-3 16 -20 16 h-136 q-17 0 -20 -16 Z" fill={CORAL} />
-        <rect x="-122" y="-56" width="244" height="30" rx="15" fill={CHARCOAL} />
-        <circle cy="24" r="24" fill="#FFFFFF" />
-        <path d="M0 8 v24 M-12 22 l12 12 l12-12" stroke={GREEN} strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-      <g className="wdpub-float"><DocCard x={206} y={116} rotate={-9} accent={BLUE} lines={3} /></g>
-      <g className="wdpub-float-late"><DocCard x={398} y={104} rotate={8} accent={GREEN} lines={3} /></g>
-      <Person x={104} y={322} shirt={BLUE} arm="hold" />
-      <Person x={508} y={322} skin="#8D5524" hair="#17110C" shirt={YELLOW} pants="#31517D" flip arm="point" />
-    </>
-  ),
-  integrations: (
-    <>
-      <Backdrop tone="#ECEFF5" />
-      <circle cx="300" cy="196" r="52" fill={BLUE} />
-      <path d="M276 196 h48 M300 172 v48" stroke="#fff" strokeWidth="10" strokeLinecap="round" />
-      {[
-        [150, 110, GREEN],
-        [452, 104, YELLOW],
-        [132, 262, CORAL],
-        [470, 258, LILAC],
-      ].map(([cx, cy, fill], i) => (
-        <g key={i}>
-          <path d={`M300 196 L${cx} ${cy}`} stroke="#C9D4E8" strokeWidth="5" strokeDasharray="1 11" strokeLinecap="round" />
-          <rect x={Number(cx) - 38} y={Number(cy) - 38} width="76" height="76" rx="20" fill="#FFFFFF" stroke="#E3E8F2" strokeWidth="2" />
-          <circle cx={cx} cy={cy} r="17" fill={fill as string} />
-        </g>
+    <svg viewBox="0 0 800 540" role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block" }}>
+      <rect width="800" height="540" fill={dark ? "#1D1E20" : "#EFEAE0"} />
+      {[160, 320, 480, 640].map((x) => (
+        <line key={x} x1={x} y1="0" x2={x} y2="540" stroke={dark ? WHITE : INK} strokeOpacity="0.08" />
       ))}
-      <Person x={300} y={344} scale={0.82} shirt={CHARCOAL} arm="up" />
-    </>
-  ),
-};
-
-export function Illustration({ kind, label, className = "" }: { kind: IllustrationKind; label: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 600 360" role="img" aria-label={label} className={className} style={{ width: "100%", height: "auto", display: "block" }}>
-      <title>{label}</title>
-      {SCENES[kind]}
+      <path d="M800 0 L800 150 L640 0 Z" fill={BLUE} />
+      <Scene kind={kind} />
     </svg>
   );
 }
