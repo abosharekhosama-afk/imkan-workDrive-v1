@@ -394,7 +394,7 @@ export class AuthService {
   }
 
   async sessions(user: AccessTokenPayload) {
-    const rows = await this.prisma.session.findMany({ where: { userId: user.sub, orgId: user.org_id, revokedAt: null, expiresAt: { gt: new Date() } }, orderBy: { lastSeenAt: 'desc' }, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, ipAddress: true, userAgent: true, deviceId: true } });
+    const rows = await this.prisma.session.findMany({ where: { userId: user.sub, orgId: user.org_id, revokedAt: null, OR: [{ refreshExpiresAt: { gt: new Date() } }, { expiresAt: { gt: new Date() } }] }, orderBy: { lastSeenAt: 'desc' }, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, ipAddress: true, userAgent: true, deviceId: true } });
     return rows.map((row) => ({ ...row, isCurrent: row.id === user.jti }));
   }
 
@@ -525,7 +525,7 @@ export class AuthService {
         !clientSecret ? 'GOOGLE_SECRET' : '',
         !callback ? 'GOOGLE_CALLBACK_URL' : '',
       ].filter(Boolean);
-      throw new UnauthorizedException(`Google sign-in is not configured. Set ${missing.join(', ')} on the API server. GOOGLE_CALLBACK_URL must be the backend address ending in /auth/google/callback and the same address must be registered as an authorized redirect URI in Google Cloud.`);
+      throw new UnauthorizedException('Google sign-in is not configured');
     }
     const state = jwt.sign({ purpose: 'google_oauth', nonce: randomBytes(16).toString('hex') }, this.oauthStateSecret(), { expiresIn: '10m' });
     const params = new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: 'openid email profile', state, access_type: 'offline', prompt: 'select_account' });
@@ -544,11 +544,11 @@ export class AuthService {
     const clientSecret = this.config.get<string>('GOOGLE_SECRET');
     const callback = this.config.get<string>('GOOGLE_CALLBACK_URL');
     if (!clientId || !clientSecret || !callback) throw new UnauthorizedException('Google sign-in is not configured');
-    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: callback, grant_type: 'authorization_code' }) });
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', signal: AbortSignal.timeout(10_000), redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: callback, grant_type: 'authorization_code' }) });
     if (!tokenResponse.ok) throw new UnauthorizedException('Google authorization failed');
     const tokens = (await tokenResponse.json()) as { access_token?: string };
     if (!tokens.access_token) throw new UnauthorizedException('Google authorization token missing');
-    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { signal: AbortSignal.timeout(10_000), redirect: 'error', headers: { Authorization: `Bearer ${tokens.access_token}` } });
     if (!profileResponse.ok) throw new UnauthorizedException('Google profile lookup failed');
     const profile = (await profileResponse.json()) as { sub?: string; email?: string; name?: string; email_verified?: boolean };
     if (!profile.sub || !profile.email || profile.email_verified !== true) throw new UnauthorizedException('Verified Google account is required');
@@ -797,11 +797,16 @@ export class AuthService {
     if (!secret) throw new UnauthorizedException('JWT is not configured');
 
     const tokenHash = this.hashToken(raw);
+    // Accept the current refresh token, or the immediately-previous one inside
+    // the short rotation-grace window (parallel tab that refreshed first).
     const session = await this.prisma.session.findFirst({
       where: {
-        refreshTokenHash: tokenHash,
         revokedAt: null,
         refreshExpiresAt: { gt: new Date() },
+        OR: [
+          { refreshTokenHash: tokenHash },
+          { prevRefreshTokenHash: tokenHash, prevTokenGraceUntil: { gt: new Date() } },
+        ],
       },
       include: { user: { select: { id: true, name: true, email: true, status: true } } },
     });
@@ -834,6 +839,9 @@ export class AuthService {
     await this.prisma.session.update({
       where: { id: session.id },
       data: {
+        prevTokenHash: session.tokenHash,
+        prevRefreshTokenHash: session.refreshTokenHash,
+        prevTokenGraceUntil: new Date(Date.now() + 60_000),
         tokenHash: this.hashToken(accessToken),
         expiresAt: accessExpiresAt,
         refreshTokenHash: this.hashToken(newRefresh),

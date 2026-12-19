@@ -26,12 +26,35 @@ async function bootstrap() {
     console.warn('[security] JWT_SECRET is not set — auth will fail until configured');
   }
 
+  // Production must never boot with http public/API URLs (mixed content,
+  // tokens over plaintext). Localhost stays allowed for development.
+  if (isProd) {
+    const urlVars = ['FRONTEND_URL', 'PUBLIC_APP_URL', 'PUBLIC_API_URL', 'STORAGE_PUBLIC_BASE_URL', 'GOOGLE_CALLBACK_URL', 'CORS_ORIGINS', 'FRONTEND_ORIGIN'];
+    for (const name of urlVars) {
+      const value = process.env[name];
+      if (!value) continue;
+      for (const part of value.split(',').map((v) => v.trim()).filter(Boolean)) {
+        let parsed: URL;
+        try { parsed = new URL(part.replace('*', 'wildcard')); } catch { continue; }
+        const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+        if (parsed.protocol !== 'https:' && !local) {
+          throw new Error(`${name} must use https in production (got ${parsed.protocol}//${parsed.hostname})`);
+        }
+      }
+    }
+  }
+
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const http = app.getHttpAdapter().getInstance();
 
-  // When behind a reverse proxy (nginx, Render, Cloudflare), trust X-Forwarded-For
-  if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true' || isProd) {
+  // Trust X-Forwarded-For/Proto ONLY when explicitly configured
+  // (TRUST_PROXY=1 behind nginx/Render/Cloudflare). Auto-trusting in
+  // production let direct clients spoof IPs past the rate limiter.
+  if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
     http.set('trust proxy', 1);
+  } else if (isProd) {
+    // eslint-disable-next-line no-console
+    console.warn('[security] TRUST_PROXY is not set — forwarded IP/proto headers are ignored. Set TRUST_PROXY=1 only behind a trusted TLS proxy.');
   }
 
   // Security headers on every response
@@ -96,6 +119,10 @@ async function bootstrap() {
 
 
 
-  await app.listen(process.env.PORT ?? 3001);
+  const server = await app.listen(process.env.PORT ?? 3001);
+  // Slow-loris / hanging-connection protection.
+  server.headersTimeout = 30_000;
+  server.requestTimeout = 120_000;
+  server.keepAliveTimeout = 5_000;
 }
 bootstrap();

@@ -335,19 +335,27 @@ export class FoldersService {
         include: { owner: { select: { id: true, name: true, email: true, avatarUrl: true } }, folder: { select: { teamFolderId: true } } },
       }),
     ]);
-    const visibleFolders: typeof folders = [];
-    for (const folder of folders) {
-      if (await this.canReadFolder(user, folder)) {
-        visibleFolders.push(folder);
-      }
-    }
+    // Permission checks with bounded concurrency (was fully sequential:
+    // ~4-6 DB queries per row, one row at a time). Order is preserved and
+    // the exact same canRead semantics decide visibility.
+    const mapBounded = async <T,>(rows: T[], fn: (row: T) => Promise<boolean>): Promise<T[]> => {
+      const keep = new Array<boolean>(rows.length).fill(false);
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(8, rows.length) }, async () => {
+        while (next < rows.length) {
+          const i = next++;
+          keep[i] = await fn(rows[i]!);
+        }
+      }));
+      return rows.filter((_, i) => keep[i]);
+    };
+    const visibleFolders = await mapBounded(folders, (folder) => this.canReadFolder(user, folder));
     const visibleFiles: typeof files = [];
     const pendingApprovalIds = status === 'PENDING_APPROVAL'
       ? new Set((await this.prisma.workflowTask.findMany({ where: { orgId: user.org_id, status: 'PENDING' }, include: { run: { select: { trigger: true } } }, take: 500 })).map((task) => { const trigger = task.run.trigger as { fileId?: unknown }; return typeof trigger.fileId === 'string' ? trigger.fileId : null; }).filter((id): id is string => Boolean(id)))
       : null;
-    for (const file of files) {
-      if (await this.canReadFile(user, file) && (!pendingApprovalIds || pendingApprovalIds.has(file.id))) visibleFiles.push(file);
-    }
+    visibleFiles.push(...await mapBounded(files, async (file) =>
+      (await this.canReadFile(user, file)) && (!pendingApprovalIds || pendingApprovalIds.has(file.id))));
     // Data template filter (bindings)
     if (filters.dataTemplateId) {
       const templateId = filters.dataTemplateId;
