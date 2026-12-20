@@ -1,5 +1,5 @@
 /**
- * Original monochrome + blue geometric artwork for the public pages.
+ * Original warm monochrome geometric artwork (black/white/beige/lime, gold touch) for the public pages.
  * Reference style: oversized folder/document geometry, diagonal panels,
  * abstract flowing silk lines — inline SVG, one accent only.
  * Not screenshots, not stock, not copied from any reference site.
@@ -10,11 +10,14 @@ export type IllustrationKind =
   | "operations" | "external" | "developers" | "services" | "security"
   | "collect" | "integrations";
 
-const BLUE = "#2C66DD";
+const BLUE = "#161616"; /* ink: blue is focus-only, never artwork fill */
 const INK = "#111214";
-const CHAR = "#2A2B2D";
-const GREY = "#8A8D91";
-const PALE = "#E9E4D8";
+const CHAR = "#2A2A28";
+const GOLD = "#D9A441";
+const LIME = "#D8EBC0";
+const BEIGE = "#DCCDB4";
+const GREY = "#8A8780";
+const PALE = "#EFE9DA";
 const WHITE = "#FFFFFF";
 
 /** Abstract flowing silk lines (dark-hero backdrop). */
@@ -29,7 +32,7 @@ export function SilkLines({ stroke = WHITE, opacity = 0.5 }: { stroke?: string; 
   return (
     <svg className="pub-silk" viewBox="0 0 1240 560" preserveAspectRatio="xMidYMid slice" aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity, pointerEvents: "none" }}>
       {paths.map((d, i) => (
-        <path key={d} d={d} fill="none" stroke={i === 1 ? BLUE : stroke} strokeWidth={i === 1 ? 2.4 : 1.3} style={{ animationDelay: `${i * 0.18}s` }} />
+        <path key={d} d={d} fill="none" stroke={i === 1 ? GOLD : stroke} strokeWidth={i === 1 ? 2.4 : 1.3} style={{ animationDelay: `${i * 0.18}s` }} />
       ))}
     </svg>
   );
@@ -89,7 +92,7 @@ function Scene({ kind }: { kind: IllustrationKind }) {
           <Doc x={90} y={80} s={1.7} fill={WHITE} />
           <rect x="360" y="110" width="300" height="220" fill={CHAR} stroke={GREY} strokeWidth="3" />
           {[0, 1, 2, 3].map((r) => [0, 1, 2].map((c) => (
-            <rect key={`${r}-${c}`} x={378 + c * 94} y={128 + r * 48} width="78" height="34" fill={r === 1 && c === 1 ? BLUE : "#3A3B3D"} />
+            <rect key={`${r}-${c}`} x={378 + c * 94} y={128 + r * 48} width="78" height="34" fill={r === 1 && c === 1 ? GOLD : "#3A3A36"} />
           )))}
           <path d="M120 420 L300 420 L240 330 Z" fill={BLUE} />
         </>
@@ -148,9 +151,9 @@ function Scene({ kind }: { kind: IllustrationKind }) {
         <>
           <rect x="110" y="90" width="580" height="340" fill={INK} stroke={GREY} strokeWidth="3" />
           <rect x="110" y="90" width="580" height="46" fill={CHAR} />
-          {[150, 190, 230].map((cx, i) => <circle key={cx} cx={cx} cy="113" r="10" fill={i === 0 ? BLUE : GREY} />)}
+          {[150, 190, 230].map((cx, i) => <circle key={cx} cx={cx} cy="113" r="10" fill={i === 0 ? GOLD : GREY} />)}
           <text x="155" y="235" fontSize="54" fontWeight="800" fill={BLUE} fontFamily="monospace">{"{ }"}</text>
-          {[275, 320, 365].map((y, i) => <rect key={y} x="155" y={y} width={[420, 320, 470][i]} height="14" fill={i === 1 ? BLUE : "#3A3B3D"} />)}
+          {[275, 320, 365].map((y, i) => <rect key={y} x="155" y={y} width={[420, 320, 470][i]} height="14" fill={i === 1 ? GOLD : "#3A3A36"} />)}
           <circle cx="610" cy="235" r="34" fill="none" stroke={WHITE} strokeWidth="8" />
           <path d="M634 258 L686 310" stroke={WHITE} strokeWidth="14" strokeLinecap="square" />
         </>
@@ -165,7 +168,7 @@ function Scene({ kind }: { kind: IllustrationKind }) {
             <g key={i}>
               <path d={`M400 270 L${cx} ${cy}`} stroke={GREY} strokeWidth="3" strokeDasharray="8 8" />
               <rect x={cx - 52} y={cy - 52} width="104" height="104" fill={CHAR} stroke={GREY} strokeWidth="3" />
-              <circle cx={cx} cy={cy} r="17" fill={i === 0 ? BLUE : WHITE} />
+              <circle cx={cx} cy={cy} r="17" fill={i === 0 ? GOLD : WHITE} />
             </g>
           ))}
         </>
@@ -177,12 +180,12 @@ function Scene({ kind }: { kind: IllustrationKind }) {
 
 export function Illustration({ kind, label, dark = true }: { kind: IllustrationKind; label: string; dark?: boolean }) {
   return (
-    <svg viewBox="0 0 800 540" role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block" }}>
-      <rect width="800" height="540" fill={dark ? "#1D1E20" : "#EFEAE0"} />
+    <svg viewBox="0 0 800 540" preserveAspectRatio="xMidYMid slice" role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block" }}>
+      <rect width="800" height="540" fill={dark ? "#161616" : "#F3EFE4"} />
       {[160, 320, 480, 640].map((x) => (
         <line key={x} x1={x} y1="0" x2={x} y2="540" stroke={dark ? WHITE : INK} strokeOpacity="0.08" />
       ))}
-      <path d="M800 0 L800 150 L640 0 Z" fill={BLUE} />
+      <circle cx="742" cy="58" r="14" fill={GOLD} />
       <Scene kind={kind} />
     </svg>
   );

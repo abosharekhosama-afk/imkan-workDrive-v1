@@ -3,25 +3,29 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useLocale } from "../locale-provider";
-import { HairlineGrid, SilkLines } from "../public/illustrations";
 
 /**
- * Auth shell in the public reference style (charcoal / off-white / IMKAN blue
- * diagonal-cut blocks, oversized headline, pill CTAs, hairline grid + silk
- * lines). Presentation only — every page keeps its own logic, validation,
+ * Auth shell in the second-reference system (proVantage, Osama's order):
+ * black panel with gold eyebrow and sentence-case headline, warm
+ * off-white form side, rectangular black primary, blue for focus only.
+ * Presentation only — every page keeps its own logic, validation,
  * Google sign-in and OTP flow through the wd-auth-* classes.
  */
 const COPY = {
   en: {
-    headA: "Your team's files.",
-    headB: "One place.",
+    eyebrow: "IMKAN WorkDrive",
+    headA: "Your team's files,",
+    headB: "in one secure workspace.",
     panel: "Team folders with real permissions, an office suite beside your files, and sharing you stay in control of.",
+    checks: ["Tailored team folders", "Comprehensive permissions", "Audited sharing"],
     back: "Back to site",
   },
   ar: {
-    headA: "ملفات فريقك.",
-    headB: "مكان واحد.",
+    eyebrow: "IMKAN WorkDrive",
+    headA: "ملفات فريقك،",
+    headB: "في مساحة عمل آمنة واحدة.",
     panel: "مجلدات فريق بصلاحيات حقيقية، ومكتب بجانب ملفاتك، ومشاركة تبقى أنت المسيطر عليها.",
+    checks: ["مجلدات فريق على المقاس", "صلاحيات شاملة", "مشاركة مدققة"],
     back: "عودة إلى الموقع",
   },
 } as const;
@@ -42,26 +46,30 @@ export function AuthShell({
   const c = COPY[ar ? "ar" : "en"];
   return (
     <main className="wd-auth-page" dir={ar ? "rtl" : "ltr"}>
-      <aside className="wd-auth-panel" aria-hidden={false}>
-        <HairlineGrid />
-        <SilkLines opacity={0.4} />
+      <aside className="wd-auth-panel">
         <div className="wd-auth-panel-inner">
           <Link href="/" className="wd-auth-brand" aria-label="IMKAN WorkDrive">
-            <span className="wd-auth-brand-seg wd-auth-brand-seg-blue">
-              <span className="wd-auth-mark" aria-hidden>I</span>
-              <span>IMKAN</span>
-            </span>
-            <span className="wd-auth-brand-seg wd-auth-brand-seg-char">WorkDrive</span>
+            <span className="wd-auth-mark" aria-hidden>I</span>
+            <span>IMKAN WorkDrive</span>
           </Link>
           <div className="wd-auth-panel-copy">
+            <p className="wd-auth-eyebrow">{c.eyebrow}</p>
             <p className="wd-auth-panel-head">
               {c.headA}
               <br />
-              <span>{c.headB}</span>
+              {c.headB}
             </p>
-            <div className="wd-auth-panel-diag">
-              <p>{c.panel}</p>
-            </div>
+            <p className="wd-auth-panel-sub">{c.panel}</p>
+            <ul className="wd-auth-checks">
+              {c.checks.map((item) => (
+                <li key={item}>
+                  <span className="wd-auth-tick" aria-hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5L19.5 7" /></svg>
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
           </div>
           <Link href="/" className="wd-auth-back">
             {ar ? "→" : "←"} {c.back}
