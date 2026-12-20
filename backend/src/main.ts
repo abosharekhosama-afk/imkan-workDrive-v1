@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 import express from 'express';
 import { createRateLimitMiddleware } from './common/rate-limit.middleware';
 import { securityHeadersMiddleware } from './common/security-headers.middleware';
+import { compressionMiddleware } from './common/compression.middleware';
 
 async function bootstrap() {
   // Fail fast on weak / missing JWT secret in production
@@ -59,6 +60,9 @@ async function bootstrap() {
 
   // Security headers on every response
   http.use(securityHeadersMiddleware);
+
+  // Gzip JSON/text API responses (listings repeat owner/avatar per row).
+  http.use(compressionMiddleware);
 
   // Rate limiting (auth stricter, bulk download limited, global soft cap)
   http.use(createRateLimitMiddleware());

@@ -15,6 +15,7 @@ export class FavoritesService {
     const favorites = await this.prisma.favorite.findMany({
       where: { orgId: user.org_id, userId: user.sub },
       orderBy: { createdAt: 'desc' },
+      take: 500,
     });
     const result: Array<{
       id: string;

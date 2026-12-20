@@ -43,11 +43,16 @@ export function OrgSwitcher({ organizationName, userRole }: OrgSwitcherProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
 
+  // Memberships are only shown inside the switcher menu; fetching them on
+  // every shell mount wasted a request on the /files critical path.
+  const membershipsLoadedRef = useRef(false);
   useEffect(() => {
+    if (!open || membershipsLoadedRef.current) return;
+    membershipsLoadedRef.current = true;
     const token = typeof window !== "undefined" ? localStorage.getItem("workdrive_access_token") : null;
     if (!token) return;
-    listMemberships(token).then(setMemberships).catch(() => setMemberships([]));
-  }, []);
+    listMemberships(token).then(setMemberships).catch(() => { membershipsLoadedRef.current = false; setMemberships([]); });
+  }, [open]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;

@@ -5,14 +5,21 @@ import { usePathname } from "next/navigation";
 import { ShellProvider, useShell } from "./shell-context";
 import { PrimarySidebar } from "./primary-sidebar";
 import { TopHeader } from "./top-header";
-import { InspectorDock, InspectorPanel } from "./inspector";
+import { InspectorDock } from "./inspector-dock";
 import { Icons } from "./icons";
 import { WipHost } from "../wip-modal";
-import { ExternalAppsHost } from "../external-apps-modal";
-import { CloudImportHost } from "../cloud-import-modal";
-import { NewItemHost } from "../new-item-host";
-import { RecordingHost } from "../recording-host";
 import { showInspectorForPath } from "../../lib/workspace-routes";
+import { lazyPanel } from "../lazy-panel";
+
+// Event-driven hosts and the inspector panel render nothing on first paint;
+// split them out of every workspace route's First Load bundle. They mount
+// (and register their window-event listeners) as soon as their chunk loads,
+// right after hydration.
+const ExternalAppsHost = lazyPanel(() => import("../external-apps-modal").then((m) => ({ default: m.ExternalAppsHost })));
+const CloudImportHost = lazyPanel(() => import("../cloud-import-modal").then((m) => ({ default: m.CloudImportHost })));
+const NewItemHost = lazyPanel(() => import("../new-item-host").then((m) => ({ default: m.NewItemHost })));
+const RecordingHost = lazyPanel(() => import("../recording-host").then((m) => ({ default: m.RecordingHost })));
+const InspectorPanel = lazyPanel(() => import("./inspector").then((m) => ({ default: m.InspectorPanel })));
 function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const {
@@ -21,11 +28,32 @@ function Frame({ children }: { children: ReactNode }) {
     mobileNavOpen,
     setMobileNavOpen,
     mobileInspectorOpen,
+    inspectorOpen,
     setInspectorOpen,
     setMobileInspectorOpen,
     select,
   } = useShell();
   const showInspector = showInspectorForPath(pathname);
+
+  // Warm the event-host chunks at idle so a fast click on New/Import/Record
+  // never lands before their window-event listeners are registered. Idle
+  // only — never competing with the critical bundle or first data requests.
+  useEffect(() => {
+    const warm = () => {
+      void import("../new-item-host");
+      void import("../cloud-import-modal");
+      void import("../recording-host");
+      void import("../external-apps-modal");
+      void import("../global-preview-host");
+    };
+    const idleId = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(warm, { timeout: 3000 })
+      : window.setTimeout(warm, 1500);
+    return () => {
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId as number);
+      else window.clearTimeout(idleId as number);
+    };
+  }, []);
 
   useEffect(() => {
     if (showInspector) return;
@@ -65,7 +93,7 @@ function Frame({ children }: { children: ReactNode }) {
                   aria-hidden="true"
                 />
               ) : null}
-              <InspectorPanel />
+              {inspectorOpen || mobileInspectorOpen ? <InspectorPanel /> : null}
               <InspectorDock />
             </>
           ) : null}

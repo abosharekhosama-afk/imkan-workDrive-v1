@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from './client';
+import { apiRequest, getApiBaseUrl } from './client';
 import { getToken } from './jwt';
 
 export type NotificationRecord = {
@@ -27,17 +27,9 @@ export type OfficeNotificationPreferences = {
 };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers || {}),
-    },
-  });
-  if (!response.ok) throw new Error((await response.text()) || 'Request failed');
-  return response.json() as Promise<T>;
+  // Through apiRequest so an expired access token is refreshed (single
+  // flight) before the call instead of failing with 401 on page open.
+  return apiRequest<T>(path, init);
 }
 
 export const listNotifications = () => request<NotificationRecord[]>('/notifications');
@@ -64,8 +56,7 @@ export function subscribeToNotifications(
   onError?: () => void,
 ) {
   if (typeof window === 'undefined') return () => {};
-  const token = getToken();
-  if (!token) return () => {};
+  if (!getToken()) return () => {};
 
   let stopped = false;
   let controller: AbortController | null = null;
@@ -85,8 +76,10 @@ export function subscribeToNotifications(
     controller = new AbortController();
     void (async () => {
       try {
+        // Fresh token per (re)connect: capturing the mount-time token made
+        // the stream retry forever with an expired credential after refresh.
         const response = await fetch(`${getApiBaseUrl()}/notifications/stream`, {
-          headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+          headers: { Authorization: `Bearer ${getToken() ?? ''}`, Accept: 'text/event-stream' },
           signal: controller!.signal,
         });
         if (!response.ok || !response.body) throw new Error('Notification stream unavailable');

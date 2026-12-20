@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { FileType, TeamFolderRole } from '@prisma/client';
 import type { AccessTokenPayload } from '../auth/jwt.types';
-import { PermissionService, type AccessibleResource } from '../permissions/permission.service';
+import { PermissionService } from '../permissions/permission.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type SearchFieldCriterion = { key: string; op: 'contains'|'not_contains'|'eq'|'neq'|'before'|'after'|'lt'|'gt'; value: string; join: 'AND'|'OR' };
 
 export type SearchOptions = {
   type?: string; owner?: string; dateField?: 'created'|'modified'; dateFrom?: string; dateTo?: string;
-  page?: number; limit?: number; tags?: string[]; customField?: string; fieldCriteria?: SearchFieldCriterion[]; dataTemplateId?: string; sort?: 'relevance'|'updated'|'created'|'name'; folderId?: string;
+  page?: number; limit?: number; offset?: number; tags?: string[]; customField?: string; fieldCriteria?: SearchFieldCriterion[]; dataTemplateId?: string; sort?: 'relevance'|'updated'|'created'|'name'; folderId?: string;
 };
 
 type Hit = { score: number; matchedBy: string[] };
@@ -68,7 +68,8 @@ export class SearchService {
   async search(user: AccessTokenPayload, query: string, filter: 'all'|'folders'|'files'|'recent' = 'all', options: SearchOptions = {}) {
     const page = Math.max(1, Math.floor(options.page ?? 1));
     const limit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 25)));
-    const candidateTake = Math.min(500, Math.max(100, page * limit * 4));
+    const offset = Math.max(0, Math.floor(options.offset ?? (page - 1) * limit));
+    const candidateTake = Math.min(500, Math.max(100, (offset + limit) * 4));
     const tagNames = (options.tags ?? []).map((x) => x.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 20);
     const tagWhere = tagNames.length ? { tags: { some: { tag: { name: { in: tagNames } } } } } : {};
     const dateKey = options.dateField === 'created' ? 'createdAt' : 'updatedAt';
@@ -137,10 +138,31 @@ export class SearchService {
     ]);
 
     const recentSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const visibleFolders: Array<any> = [];
-    for (const folder of folders) if (await this.canReadFolder(user, folder)) visibleFolders.push(folder);
-    const visibleFiles: Array<any> = [];
-    for (const file of files) if (await this.canReadFile(user, file)) visibleFiles.push(file);
+    // One batched team-role lookup for every distinct Team Folder in the
+    // candidate set (was one sequential query per candidate row), then
+    // the same synchronous PermissionService checks as before.
+    const teamFolderIds = [...new Set([
+      ...folders.map((folder) => folder.teamFolderId),
+      ...files.map((file) => file.folder?.teamFolderId ?? null),
+    ].filter((id): id is string => Boolean(id)))];
+    const teamRoles = new Map<string, TeamFolderRole | null>();
+    if (teamFolderIds.length) {
+      const memberships = await this.prisma.teamFolderMember.findMany({
+        where: { teamFolderId: { in: teamFolderIds }, userId: user.sub },
+        select: { teamFolderId: true, role: true },
+      });
+      for (const membership of memberships) teamRoles.set(membership.teamFolderId, membership.role);
+    }
+    const canRead = (orgId: string, ownerId: string, teamFolderId: string | null) => {
+      if (orgId !== user.org_id) return false;
+      if (!teamFolderId) return this.permissions.canRead(user, { orgId, ownerId, teamFolderId: null });
+      return this.permissions.canRead(user, {
+        orgId, ownerId: teamFolderId, teamFolderId,
+        teamFolderRole: teamRoles.get(teamFolderId) ?? null,
+      });
+    };
+    const visibleFolders = folders.filter((folder) => canRead(folder.orgId, folder.ownerId, folder.teamFolderId));
+    const visibleFiles = files.filter((file) => canRead(file.orgId, file.ownerId, file.folder?.teamFolderId ?? null));
 
     const folderHits = visibleFolders.map((folder) => ({ item: folder, ...scoreText(query, [['name', folder.name, 10]]), updatedAt: folder.updatedAt, createdAt: folder.updatedAt }))
       .filter((h) => !options.dataTemplateId || ((h.item as any).dataTemplateBindings || []).some((b: any) => b.templateId === options.dataTemplateId))
@@ -174,10 +196,15 @@ export class SearchService {
     const sort = options.sort ?? 'relevance';
     const sorter = (a: any, b: any) => sort === 'name' ? a.item.name.localeCompare(b.item.name) : sort === 'created' ? b.createdAt.getTime() - a.createdAt.getTime() : sort === 'updated' ? b.updatedAt.getTime() - a.updatedAt.getTime() : b.score - a.score || b.updatedAt.getTime() - a.updatedAt.getTime();
     folderHits.sort(sorter); fileHits.sort(sorter);
-    const folderStart = filter === 'files' ? 0 : (page - 1) * limit;
-    const fileStart = filter === 'folders' ? 0 : (page - 1) * limit;
+    const folderStart = filter === 'files' ? 0 : offset;
+    const fileStart = filter === 'folders' ? 0 : offset;
     const resultFolders = folderHits.slice(folderStart, folderStart + limit).map(({ item, score, matchedBy }) => ({ ...item, relevanceScore: Number(score.toFixed(3)), matchedBy }));
-    const resultFiles = fileHits.slice(fileStart, fileStart + limit).map(({ item, score, matchedBy }) => ({ ...item, tags: item.tags.map((x: any) => x.tag), relevanceScore: Number(score.toFixed(3)), matchedBy }));
+    const resultFiles = fileHits.slice(fileStart, fileStart + limit).map(({ item, score, matchedBy }) => {
+      // contentText/ocrText are LongText full-document extracts used only
+      // for scoring above; shipping them made search payloads megabytes.
+      const { contentText: _contentText, ocrText: _ocrText, ...metadata } = item.metadata ?? {};
+      return { ...item, metadata: item.metadata ? metadata : item.metadata, tags: item.tags.map((x: any) => x.tag), relevanceScore: Number(score.toFixed(3)), matchedBy };
+    });
     return { query, page, limit, total: { folders: folderHits.length, files: fileHits.length }, folders: resultFolders, files: resultFiles };
   }
 
@@ -246,21 +273,4 @@ export class SearchService {
     return ids;
   }
 
-  private async canReadFolder(user: AccessTokenPayload, folder: { orgId: string; ownerId: string; teamFolderId?: string | null }) {
-    if (folder.orgId !== user.org_id) return false;
-    if (!folder.teamFolderId) return this.permissions.canRead(user, { orgId: folder.orgId, ownerId: folder.ownerId, teamFolderId: null });
-    return this.permissions.canRead(user, await this.toTeamFolderResource(user, folder.orgId, folder.teamFolderId));
-  }
-
-  private async canReadFile(user: AccessTokenPayload, file: { orgId: string; ownerId: string; folder?: { teamFolderId: string | null } | null }) {
-    if (file.orgId !== user.org_id) return false;
-    const teamFolderId = file.folder?.teamFolderId ?? null;
-    if (!teamFolderId) return this.permissions.canRead(user, { orgId: file.orgId, ownerId: file.ownerId, teamFolderId: null });
-    return this.permissions.canRead(user, await this.toTeamFolderResource(user, file.orgId, teamFolderId));
-  }
-
-  private async toTeamFolderResource(user: AccessTokenPayload, orgId: string, teamFolderId: string): Promise<AccessibleResource> {
-    const membership = await this.prisma.teamFolderMember.findFirst({ where: { teamFolderId, userId: user.sub } });
-    return { orgId, ownerId: teamFolderId, teamFolderId, teamFolderRole: membership?.role ?? null };
-  }
 }

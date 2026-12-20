@@ -46,6 +46,9 @@ export type FolderContents = {
   folderSizes?: Record<string, number> | null;
   /** Latest contained-file updatedAt per listed folder (recursive). */
   folderUpdatedAt?: Record<string, string | null> | null;
+  /** Cursor pagination (30 first, then 15 per scroll). */
+  has_more?: boolean;
+  next_cursor?: string | null;
 };
 
 export type FolderDetail = FolderRecord & FolderContents;

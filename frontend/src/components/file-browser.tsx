@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { lazyPanel } from "./lazy-panel";
 import { useRouter } from "next/navigation";
 import { Breadcrumbs } from "./breadcrumbs";
 import { ActionToolbar, FILTER_STORAGE_KEY, type AdvancedFileFilter, type ColumnKey, type FilterKey, type SortDir } from "./layout/action-toolbar";
@@ -11,24 +12,30 @@ import { ShellScopeSync, useShell } from "./layout/shell-context";
 import { FileGridView } from "./file-grid-view";
 import { FileTable } from "./file-table";
 import { loadPrefs, PREFS_EVENT } from "../lib/preferences-store";
-import { ShareModal } from "./share-modal";
 import { useLocale } from "./locale-provider";
 import { bulkTrashFolders, createFolder, deleteFolder, getFolder, listRootContents, renameFolder, moveFolder, copyFolder } from "../lib/api/folders";
 import { bulkTrashFiles, downloadFilesArchive, renameFile, requestDownload, trashFile, moveFile, copyFile, getFileDetails, runFileControl, type FileControlAction } from "../lib/api/files";
 import { triggerDownload } from "../lib/api/download";
 import { addFavorite, listFavorites, removeFavorite } from "../lib/api/favorites";
-import { getWorkspaceBootstrap, invalidateWorkspaceBootstrap } from "../lib/api/bootstrap";
+import { currentTenantCacheKey, getWorkspaceBootstrap, invalidateWorkspaceBootstrap } from "../lib/api/bootstrap";
+import { createFilesListCache } from "../lib/files-list-cache-logic";
+import {
+  EMPTY_PAGINATION,
+  FILES_INITIAL_PAGE_SIZE,
+  FILES_NEXT_PAGE_SIZE,
+  appendPageItems,
+  firstPageForCache,
+  paginationFromListingPage,
+  paginationFromSearchPage,
+  shouldLoadMore,
+  type ListingPagination,
+} from "../lib/files-pagination-logic";
 import { ApiError } from "../lib/api/client";
 import type { FileRecord, FolderRecord } from "../lib/api/types";
 import { searchNames } from "../lib/api/search";
-import { DeleteModal } from "./delete-modal";
 import { useConfirmAction } from "./confirm-action-modal";
-import { RenameModal } from "./rename-modal";
 import { Modal } from "./modal";
-import { MoveModal } from "./move-modal";
 import { Toast } from "./toast";
-import { FilePreviewModal } from "./file-preview-modal";
-import { VersionHistoryDrawer } from "./files/version-history-drawer";
 import { resolveMimeType } from "../lib/api/mime";
 import { mapFileRecords, mapFolderRecords } from "../lib/api/table-mappers";
 
@@ -62,16 +69,45 @@ import { AlertBanner } from "./alert-banner";
 import { SkeletonLoader } from "./skeleton-loader";
 import { UploadZone } from "./upload-zone";
 import { errorMessageForStatus } from "./feedback-state-logic";
-import { WorkflowPicker } from "./workflow-picker";
 import { ImkanOptionPicker } from "./imkan-option-picker";
 import { listWorkflowResourceStatus, type WorkflowResourceStatus } from "../lib/api/workflows";
 import { listFollows, unfollowResource } from "../lib/api/follows";
-import { FollowUpdatesModal, type FollowTarget } from "./follow-updates-modal";
+import type { FollowTarget } from "./follow-updates-modal";
 import { followResourceKey } from "../lib/follow-updates-logic";
 import type { ShareLaunchMode } from "../lib/share-launch-logic";
-import { DataTemplateAssociationModal, type DataTemplateTarget } from "./data-template-association-modal";
-import { LabelAssignmentModal } from "./label-assignment-modal";
-import { DlpClassifyModal } from "./dlp-classify-modal";
+import type { DataTemplateTarget } from "./data-template-association-modal";
+
+// On-demand panels/modals: none of these render on first paint, so their
+// code (preview viewers, share/move/workflow flows, …) is split out of the
+// /files First Load bundle and fetched only when the user opens one.
+const ShareModal = lazyPanel(() => import("./share-modal").then((m) => ({ default: m.ShareModal })));
+const DeleteModal = lazyPanel(() => import("./delete-modal").then((m) => ({ default: m.DeleteModal })));
+const RenameModal = lazyPanel(() => import("./rename-modal").then((m) => ({ default: m.RenameModal })));
+const MoveModal = lazyPanel(() => import("./move-modal").then((m) => ({ default: m.MoveModal })));
+const FilePreviewModal = lazyPanel(() => import("./file-preview-modal").then((m) => ({ default: m.FilePreviewModal })));
+const VersionHistoryDrawer = lazyPanel(() => import("./files/version-history-drawer").then((m) => ({ default: m.VersionHistoryDrawer })));
+const WorkflowPicker = lazyPanel(() => import("./workflow-picker").then((m) => ({ default: m.WorkflowPicker })));
+const FollowUpdatesModal = lazyPanel(() => import("./follow-updates-modal").then((m) => ({ default: m.FollowUpdatesModal })));
+const DataTemplateAssociationModal = lazyPanel(() => import("./data-template-association-modal").then((m) => ({ default: m.DataTemplateAssociationModal })));
+const LabelAssignmentModal = lazyPanel(() => import("./label-assignment-modal").then((m) => ({ default: m.LabelAssignmentModal })));
+const DlpClassifyModal = lazyPanel(() => import("./dlp-classify-modal").then((m) => ({ default: m.DlpClassifyModal })));
+
+type CachedListing = {
+  folders: FolderRecord[];
+  files: FileRecord[];
+  has_more?: boolean;
+  next_cursor?: string | null;
+  folderSizes?: Record<string, number> | null;
+  folderUpdatedAt?: Record<string, string | null> | null;
+  name?: string;
+  teamFolderId?: string | null;
+};
+// Stale-while-revalidate listing cache: returning to /files (or a folder)
+// renders the last listing instantly and revalidates in the background,
+// instead of paying the full bootstrap+listing waterfall with a skeleton
+// on every visit. Tenant-keyed (see files-list-cache-logic); mutations call
+// load() without { swr: true }, which always fetches fresh and overwrites.
+const listingCache = createFilesListCache<CachedListing>({ maxAgeMs: 5 * 60_000 });
 
 export function FileBrowser({
   folderId,
@@ -147,8 +183,35 @@ export function FileBrowser({
   } | null>(null);
   const [searchActive, setSearchActive] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Infinite scroll (owner spec): 30 first, then 15 per scroll to the end.
+  const [pagination, setPagination] = useState<ListingPagination>(EMPTY_PAGINATION);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const paginationRef = useRef<ListingPagination>(EMPTY_PAGINATION);
+  paginationRef.current = pagination;
+  const loadingMoreRef = useRef(false);
+  // Generation guard: an append in flight for a previous folder/filter/
+  // search must never land in the new view.
+  const listingGenerationRef = useRef(0);
+  const pageContextRef = useRef<{
+    generation: number;
+    folderId?: string;
+    routeQuery: string;
+    searchFilter: string;
+    filterOpts: Record<string, unknown>;
+    advancedFilter: AdvancedFileFilter;
+  } | null>(null);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const bootstrapConsumedRef = useRef(false);
+  // Latest label fn without making `load` depend on it: switching language
+  // must not refetch the listing.
+  const labelRef = useRef(label);
+  labelRef.current = label;
+  // Which view the on-screen contents belong to; a reload of the same view
+  // (after a mutation) keeps the list visible instead of flashing shimmer.
+  const loadedViewKeyRef = useRef<string | null>(null);
   const [rowLabels, setRowLabels] = useState<Map<string, { id: string; name: string; color: string }[]>>(new Map());
   const [rowExpiry, setRowExpiry] = useState<Map<string, string | null>>(new Map());
   const [marksTick, setMarksTick] = useState(0);
@@ -156,6 +219,9 @@ export function FileBrowser({
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [sortField, setSortField] = useState<ColumnKey>("name");
+  const sortRef = useRef({ field: "name" as ColumnKey, dir: "desc" as SortDir });
+  sortRef.current = { field: sortField, dir: sortDir };
+  const loadedSortRef = useRef<string | null>(null);
   const [columns, setColumnsState] = useState<Partial<Record<ColumnKey, boolean>>>({ lastModified: true, timeCreated: true, size: true, type: true, extension: true });
   useEffect(() => {
     function applyFromPrefs() {
@@ -189,37 +255,65 @@ export function FileBrowser({
   // Folder aggregate metadata surfaced by the API (size / latest file update).
   const [folderSizes, setFolderSizes] = useState<ReadonlyMap<string, number>>(new Map());
   const [folderUpdatedAt, setFolderUpdatedAt] = useState<ReadonlyMap<string, string | null>>(new Map());
-  // Defer non-critical catalog fetches until after the first listing request has a chance to start.
+  // Defer non-critical catalog fetches to browser idle time so they never
+  // compete with the first listing request on a slow backend. They only
+  // enrich filter/menu state, which fills in a moment later.
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      void listDataTemplates(false).then(setDataTemplates).catch(() => setDataTemplates([]));
-    }, 0);
-    return () => window.clearTimeout(id);
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      void listDataTemplates(false).then((rows) => { if (!cancelled) setDataTemplates(rows); }).catch(() => { if (!cancelled) setDataTemplates([]); });
+    };
+    const idleId = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(run, { timeout: 1500 })
+      : window.setTimeout(run, 600);
+    return () => {
+      cancelled = true;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId as number);
+      else window.clearTimeout(idleId as number);
+    };
   }, []);
   const refreshFollows = useCallback(() => { void listFollows().then((rows) => setFollowIds(new Set(rows.map((row) => followResourceKey(row.resourceType, row.resourceId))))).catch(() => setFollowIds(new Set())); }, []);
   useEffect(() => {
-    const id = window.setTimeout(() => { refreshFollows(); }, 0);
-    return () => window.clearTimeout(id);
+    let cancelled = false;
+    const run = () => { if (!cancelled) refreshFollows(); };
+    const idleId = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(run, { timeout: 1500 })
+      : window.setTimeout(run, 600);
+    return () => {
+      cancelled = true;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId as number);
+      else window.clearTimeout(idleId as number);
+    };
   }, [refreshFollows]);
   useEffect(() => { if (!newFolderOpen) { setNewFolderMandate(null); setNewFolderFields({}); return; } setNewFolderMandateLoading(true); void getTransferDataTemplateMandate(folderId ?? null, "FOLDERS").then((r) => setNewFolderMandate(r.enabled ? r.template : null)).catch(() => setNewFolderMandate(null)).finally(() => setNewFolderMandateLoading(false)); }, [newFolderOpen, folderId]);
   useEffect(() => { const value = searchParams.get("dataTemplate") || ""; setAdvancedFilter((current) => current.dataTemplateId === value ? current : { ...current, dataTemplateId: value }); }, [searchParams]);
   const owners = useMemo(() => { const map = new Map<string,{id:string;name:string|null;email:string}>(); for (const f of files) if (f.ownerId && !map.has(f.ownerId)) map.set(f.ownerId,{id:f.ownerId,name:f.ownerName??null,email:f.ownerEmail??""}); return [...map.values()]; }, [files]);
 
-  const applyContents = (contents: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null }) => {
+  const applyContents = (contents: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null; has_more?: boolean; next_cursor?: string | null }, page?: ListingPagination) => {
     setFolders(mapFolderRecords(contents.folders));
     setFiles(mapFileRecords(contents.files));
+    setPagination(page ?? paginationFromListingPage(contents));
+    setLoadMoreError(false);
     setFolderSizes(new Map(Object.entries(contents.folderSizes ?? {})));
     setFolderUpdatedAt(new Map(Object.entries(contents.folderUpdatedAt ?? {})));
   };
 
-  const refreshWorkflowStatuses = async (contents: { folders: FolderRecord[]; files: FileRecord[] }) => {
+  const refreshWorkflowStatuses = async (contents: { folders: FolderRecord[]; files: FileRecord[] }, merge = false) => {
+    // Skip the request entirely for an empty side instead of POSTing [].
     const [fileStatus, folderStatus] = await Promise.all([
-      listWorkflowResourceStatus('FILE', contents.files.map((item) => item.id)).catch(() => []),
-      listWorkflowResourceStatus('FOLDER', contents.folders.map((item) => item.id)).catch(() => []),
+      contents.files.length
+        ? listWorkflowResourceStatus('FILE', contents.files.map((item) => item.id)).catch(() => [])
+        : Promise.resolve([] as WorkflowResourceStatus[]),
+      contents.folders.length
+        ? listWorkflowResourceStatus('FOLDER', contents.folders.map((item) => item.id)).catch(() => [])
+        : Promise.resolve([] as WorkflowResourceStatus[]),
     ]);
-    const next = new Map<string, WorkflowResourceStatus>();
-    for (const item of [...fileStatus, ...folderStatus]) next.set(item.resourceId, item);
-    setWorkflowStatuses(next);
+    setWorkflowStatuses((prev) => {
+      const next = merge ? new Map(prev) : new Map<string, WorkflowResourceStatus>();
+      for (const item of [...fileStatus, ...folderStatus]) next.set(item.resourceId, item);
+      return next;
+    });
   };
 
   // Selection State (Phase 5)
@@ -369,9 +463,16 @@ export function FileBrowser({
     if (next !== current) router.replace(`${window.location.pathname}${next ? `?${next}` : ""}`, { scroll: false });
   }, [filter, advancedFilter, router, searchParams]);
 
-  const load = useCallback(async () => {
+  // The quick filter (all/documents/sheets/…) is applied locally to the
+  // loaded listing; only search sends it to the server. Depending on it
+  // unconditionally refetched the whole listing (and flashed the shimmer)
+  // on every filter-chip click and on restoring the stored filter.
+  const searchFilter = routeQuery ? filter : "all";
+  const load = useCallback(async (options?: { swr?: boolean }) => {
+    const generation = ++listingGenerationRef.current;
+    const viewKey = `${folderId ?? "root"}|${routeQuery}`;
+    let showedStale = false;
     try {
-      setLoading(true);
       setError(null);
 
       const filterOpts = {
@@ -383,19 +484,59 @@ export function FileBrowser({
         dateTo: advancedFilter.dateTo || undefined,
         dataTemplateId: advancedFilter.dataTemplateId || undefined,
         criteria: advancedFilter.dataTemplateCriteria?.filter((c) => c.value !== "") || undefined,
+        // Server sorts before paging: page 1 is the true first 30.
+        sortField: sortRef.current.field,
+        sortDir: sortRef.current.dir,
+        limit: FILES_INITIAL_PAGE_SIZE,
       } as const;
+      loadedSortRef.current = `${sortRef.current.field}|${sortRef.current.dir}`;
+      pageContextRef.current = {
+        generation, folderId, routeQuery, searchFilter,
+        filterOpts: { ...filterOpts }, advancedFilter,
+      };
 
-      // Critical path: folder/root/search contents. Favorites run in parallel so
-      // they never block the first paint of the file list.
-      const favoritesPromise = listFavorites()
-        .then((favorites) => {
-          setFavoriteIds(new Set(favorites.map((favorite) => favorite.resourceId)));
-        })
-        .catch(() => {
-          setFavoriteIds(new Set());
-        });
+      const hasActiveFilter = Boolean(
+        filterOpts.type ||
+          filterOpts.status ||
+          filterOpts.owner ||
+          filterOpts.dateFrom ||
+          filterOpts.dateTo ||
+          filterOpts.dataTemplateId ||
+          (filterOpts.criteria && filterOpts.criteria.length > 0),
+      );
+      const tenantKey = currentTenantCacheKey();
+      const cacheViewKey = routeQuery ? null : `${folderId ?? "root"}|${JSON.stringify(filterOpts)}`;
+      if (options?.swr && cacheViewKey) {
+        const stale = listingCache.get(tenantKey, cacheViewKey);
+        if (stale) {
+          // Instant render from cache; the network fetch below revalidates.
+          applyContents(stale);
+          setFolderName(stale.name);
+          setTeamFolderId(stale.teamFolderId ?? null);
+          loadedViewKeyRef.current = viewKey;
+          setLoading(false);
+          showedStale = true;
+        }
+      }
+      if (!showedStale && loadedViewKeyRef.current !== viewKey) setLoading(true);
 
-      let contents: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null; name?: string; teamFolderId?: string | null };
+      // First root load is served by /bootstrap, which already carries
+      // favorites — firing /favorites too was a duplicate request on the
+      // critical path. Other views fetch favorites in parallel so they
+      // never block the first paint of the file list. When revalidating a
+      // stale root listing, fetch the listing + favorites directly.
+      const willUseBootstrap = !showedStale && !routeQuery && !folderId && !hasActiveFilter && !bootstrapConsumedRef.current && sortRef.current.field === "name" && sortRef.current.dir === "desc";
+      const favoritesPromise = willUseBootstrap
+        ? null
+        : listFavorites()
+            .then((favorites) => {
+              setFavoriteIds(new Set(favorites.map((favorite) => favorite.resourceId)));
+            })
+            .catch(() => {
+              setFavoriteIds(new Set());
+            });
+
+      let contents: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null; name?: string; teamFolderId?: string | null; has_more?: boolean; next_cursor?: string | null; __page?: ListingPagination };
 
       if (routeQuery) {
         const searchTypeMap: Record<string, string> = {
@@ -406,7 +547,9 @@ export function FileBrowser({
           audio: "AUDIO",
           archives: "ARCHIVE",
         };
-        contents = await searchNames(routeQuery, filter === "folders" ? "folders" : filter === "all" ? "all" : "files", {
+        const searchResult = await searchNames(routeQuery, searchFilter === "folders" ? "folders" : searchFilter === "all" ? "all" : "files", {
+          limit: FILES_INITIAL_PAGE_SIZE,
+          offset: 0,
           type: searchTypeMap[advancedFilter.type] ?? (advancedFilter.type === "all" ? undefined : advancedFilter.type),
           owner: advancedFilter.owner || undefined,
           dateField: advancedFilter.dateField,
@@ -415,6 +558,16 @@ export function FileBrowser({
           dataTemplateId: advancedFilter.dataTemplateId || undefined,
           criteria: advancedFilter.dataTemplateCriteria?.filter((c) => c.value !== "") || undefined,
         });
+        contents = {
+          ...searchResult,
+          __page: paginationFromSearchPage({
+            offset: 0, limit: FILES_INITIAL_PAGE_SIZE,
+            returnedFolders: searchResult.folders.length,
+            returnedFiles: searchResult.files.length,
+            totalFolders: searchResult.total?.folders,
+            totalFiles: searchResult.total?.files,
+          }),
+        } as typeof contents;
         setFolderName(undefined);
         setTeamFolderId(null);
       } else if (folderId) {
@@ -424,23 +577,19 @@ export function FileBrowser({
         setTeamFolderId(detail.teamFolderId ?? null);
       } else {
         // Root view: one bootstrap call covers listing + favorites when no filters.
-        const hasActiveFilter = Boolean(
-          filterOpts.type ||
-            filterOpts.status ||
-            filterOpts.owner ||
-            filterOpts.dateFrom ||
-            filterOpts.dateTo ||
-            filterOpts.dataTemplateId ||
-            (filterOpts.criteria && filterOpts.criteria.length > 0),
-        );
-        if (!hasActiveFilter && !bootstrapConsumedRef.current) {
+        if (willUseBootstrap) {
           try {
             const boot = await getWorkspaceBootstrap();
             bootstrapConsumedRef.current = true;
             contents = boot.root;
             setFavoriteIds(new Set((boot.favorites ?? []).map((f) => f.resourceId)));
           } catch {
+            bootstrapConsumedRef.current = true;
             contents = await listRootContents(filterOpts);
+            // Bootstrap failed, so favorites were not covered above.
+            void listFavorites()
+              .then((favorites) => setFavoriteIds(new Set(favorites.map((favorite) => favorite.resourceId))))
+              .catch(() => setFavoriteIds(new Set()));
           }
         } else {
           // Subsequent reloads / filtered views: live listing + drop bootstrap cache.
@@ -451,7 +600,12 @@ export function FileBrowser({
         setTeamFolderId(null);
       }
 
-      applyContents(contents);
+      if (generation !== listingGenerationRef.current) return;
+      applyContents(contents, contents.__page);
+      // Cache the first page only; appended pages are never cached, so a
+      // return visit cannot mix stale appends with a fresh first page.
+      if (cacheViewKey) listingCache.set(tenantKey, cacheViewKey, firstPageForCache(contents));
+      loadedViewKeyRef.current = viewKey;
       // Unlock the UI as soon as the primary listing is on screen.
       setLoading(false);
 
@@ -460,16 +614,118 @@ export function FileBrowser({
       void refreshWorkflowStatuses(contents).catch(() => undefined);
       setMarksTick((tick) => tick + 1);
     } catch (cause) {
+      if (showedStale) {
+        setFolders([]);
+        setFiles([]);
+        loadedViewKeyRef.current = null;
+      }
       setError(errorMessageForStatus(cause instanceof ApiError ? cause.status : undefined, {
-        unauthenticated: label("error.unauthenticated"),
-        forbidden: label("error.forbidden"),
-        generic: label("error.generic"),
+        unauthenticated: labelRef.current("error.unauthenticated"),
+        forbidden: labelRef.current("error.forbidden"),
+        generic: labelRef.current("error.generic"),
       }));
       setLoading(false);
     }
-  }, [folderId, label, routeQuery, advancedFilter, filter]);
+  }, [folderId, routeQuery, advancedFilter, searchFilter]);
+
+  // Fetch the next 15 and append. Cursor for folder listings, offset for
+  // search. Appends never touch the SWR cache (first page only).
+  const loadMore = useCallback(async () => {
+    const ctx = pageContextRef.current;
+    if (!ctx || ctx.generation !== listingGenerationRef.current) return;
+    if (!shouldLoadMore({ pagination: paginationRef.current, loading: false, loadingMore: loadingMoreRef.current })) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    try {
+      const page = paginationRef.current;
+      let next: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null };
+      let nextPagination: ListingPagination;
+      if (ctx.routeQuery) {
+        const offset = page.nextOffset ?? 0;
+        const af = ctx.advancedFilter;
+        const result = await searchNames(ctx.routeQuery, ctx.searchFilter === "folders" ? "folders" : ctx.searchFilter === "all" ? "all" : "files", {
+          limit: FILES_NEXT_PAGE_SIZE,
+          offset,
+          type: af.type === "all" ? undefined : af.type,
+          owner: af.owner || undefined,
+          dateField: af.dateField,
+          dateFrom: af.dateFrom || undefined,
+          dateTo: af.dateTo || undefined,
+          dataTemplateId: af.dataTemplateId || undefined,
+          criteria: af.dataTemplateCriteria?.filter((c) => c.value !== "") || undefined,
+        });
+        next = result;
+        nextPagination = paginationFromSearchPage({
+          offset, limit: FILES_NEXT_PAGE_SIZE,
+          returnedFolders: result.folders.length,
+          returnedFiles: result.files.length,
+          totalFolders: result.total?.folders,
+          totalFiles: result.total?.files,
+        });
+      } else {
+        const opts = { ...ctx.filterOpts, limit: FILES_NEXT_PAGE_SIZE, cursor: page.nextCursor ?? undefined };
+        const result = ctx.folderId ? await getFolder(ctx.folderId, opts) : await listRootContents(opts);
+        next = result;
+        nextPagination = paginationFromListingPage(result);
+      }
+      if (ctx.generation !== listingGenerationRef.current) return;
+      setFolders((prev) => appendPageItems(prev, mapFolderRecords(next.folders)));
+      setFiles((prev) => appendPageItems(prev, mapFileRecords(next.files)));
+      if (next.folderSizes) setFolderSizes((prev) => new Map([...prev, ...Object.entries(next.folderSizes!)]));
+      if (next.folderUpdatedAt) setFolderUpdatedAt((prev) => new Map([...prev, ...Object.entries(next.folderUpdatedAt!)]));
+      paginationRef.current = nextPagination;
+      setPagination(nextPagination);
+      void refreshWorkflowStatuses(next, true).catch(() => undefined);
+    } catch {
+      if (ctx.generation === listingGenerationRef.current) setLoadMoreError(true);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // Scroll sentinel inside the listing's own scroll container.
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !pagination.hasMore || loading) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        // During first paint the sentinel can briefly sit near the top
+        // before rows lay out; auto-loading then would chain-fetch every
+        // page. Only auto-load after a real scroll, or when the loaded
+        // page is too short to fill the viewport (nothing to scroll).
+        const root = scrollBodyRef.current;
+        if (root && root.scrollTop === 0 && root.scrollHeight > root.clientHeight + 400) return;
+        void loadMore();
+      },
+      { root: scrollBodyRef.current, rootMargin: "400px" },
+    );
+    observer.observe(sentinel);
+    // Scroll listener as a belt-and-braces trigger: some layouts report
+    // the sentinel against a different scrollport than the listing body.
+    const root = scrollBodyRef.current;
+    const onScroll = () => {
+      if (!root) return;
+      if (root.scrollHeight - root.scrollTop - root.clientHeight < 400) void loadMore();
+    };
+    root?.addEventListener("scroll", onScroll, { passive: true });
+    return () => { observer.disconnect(); root?.removeEventListener("scroll", onScroll); };
+  }, [pagination.hasMore, pagination.nextCursor, pagination.nextOffset, loading, loadingMore, loadMore]);
+
+  // Changing sort resets pagination to a fresh first page in the new order.
+  useEffect(() => {
+    if (!loadedSortRef.current) return;
+    if (loadedSortRef.current === `${sortField}|${sortDir}`) return;
+    void load();
+  }, [sortField, sortDir, load]);
 
   useEffect(() => {
+    // marksTick starts at 0 and is bumped after each listing load. Running
+    // on mount too fired labels + shares + one request per label before the
+    // listing arrived, then repeated the whole fan-out after it.
+    if (marksTick === 0) return;
     let live = true;
     // marksTick is bumped after the primary listing; wait a tick so the browser
     // can paint files before we fan-out label/share enrichment requests.
@@ -551,12 +807,21 @@ export function FileBrowser({
   // Personal view wins. Otherwise the organization default from Admin Console is applied.
   useEffect(() => {
     const storage = typeof window === "undefined" ? null : window.localStorage;
-    const applyPolicy = () => {
-      getWorkspacePolicy().then((policy) => {
+    const applyPolicy = (forceFresh = false) => {
+      // /bootstrap already carries the workspace policy; reuse that shared
+      // request instead of a separate /organization/policy call on mount.
+      // The policy-changed event forces a fresh read.
+      const policyPromise = forceFresh
+        ? getWorkspacePolicy()
+        : getWorkspaceBootstrap()
+            .then((boot) => boot.workspacePolicy ?? getWorkspacePolicy())
+            .catch(() => getWorkspacePolicy());
+      policyPromise.then((policy) => {
         document.documentElement.style.setProperty("--wd-thumb-min", `${thumbnailMinPx(policy.thumbnailSize)}px`);
         if (!hasPersonalViewMode(storage)) setViewMode(viewModeFromOrgDefault(policy.defaultView));
       }).catch(() => undefined);
     };
+    const onPolicyChanged = () => applyPolicy(true);
     if (hasPersonalViewMode(storage)) setViewMode(readStoredViewMode(storage));
     applyPolicy();
     try {
@@ -575,8 +840,8 @@ export function FileBrowser({
         setFilter(f);
       }
     } catch { /* noop */ }
-    window.addEventListener("workdrive:workspace-policy", applyPolicy);
-    return () => window.removeEventListener("workdrive:workspace-policy", applyPolicy);
+    window.addEventListener("workdrive:workspace-policy", onPolicyChanged);
+    return () => window.removeEventListener("workdrive:workspace-policy", onPolicyChanged);
   }, []);
 
   function switchViewMode(mode: ViewMode) {
@@ -587,8 +852,13 @@ export function FileBrowser({
   useEffect(() => {
     setSelectedIds(new Set());
     setSearchActive(Boolean(routeQuery));
-    void load();
-  }, [load, routeQuery]);
+    // Deep-link preview (?openFileId=…): the preview only needs the file
+    // details. Loading the full listing first made the preview wait behind
+    // (and compete with) the slowest request on the page; the list loads
+    // once the param is stripped below.
+    if (openFileId && loadedViewKeyRef.current === null) return;
+    void load({ swr: true });
+  }, [load, routeQuery, openFileId]);
 
   useEffect(() => {
     if (!openFileId) return;
@@ -598,8 +868,14 @@ export function FileBrowser({
         const detail = await getFileDetails(openFileId);
         if (cancelled || !detail) return;
         await onPreview("FILE", detail.id, detail.name, detail.mimeType ?? undefined, Number(detail.size ?? 0));
-        router.replace("/files", { scroll: false });
       } catch { /* resource may no longer be accessible */ }
+      if (cancelled) return;
+      // Strip only openFileId (preserving filter/query params); this also
+      // releases the deferred listing load above.
+      const params = new URLSearchParams(window.location.search);
+      params.delete("openFileId");
+      const query = params.toString();
+      router.replace(`${window.location.pathname}${query ? `?${query}` : ""}`, { scroll: false });
     })();
     return () => { cancelled = true; };
   }, [openFileId, router]);
@@ -993,7 +1269,7 @@ export function FileBrowser({
   return (
     <section className="wd-file-browser flex min-h-0 flex-1 flex-col w-full max-w-full overflow-x-hidden">
       <ShellScopeSync folderId={folderId} folderName={folderName} />
-      <div className="flex min-w-0 flex-1 flex-col bg-white">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
         {selectedIds.size === 0 ? (
           <ActionToolbar context={teamFolderId ? "teamFolder" : "files"} view={viewMode} onView={(v) => switchViewMode(v)} sortField={sortField} onSortField={setSortField} sortDir={sortDir} onSortDir={setSortDir} filter={filter} onFilter={setFilter} advancedFilter={advancedFilter} onAdvancedFilter={setAdvancedFilter} owners={owners} dataTemplates={dataTemplates} folders={folders} currentFolderId={folderId} onOpenFolder={handleOpenFolder} />
         ) : (
@@ -1110,7 +1386,7 @@ export function FileBrowser({
         </div>
       ) : null}
 
-      <div className={`wd-file-browser-body min-h-0 flex-1 bg-white${viewMode === "index" ? " is-index-view" : ""}`}>
+      <div ref={scrollBodyRef} className={`wd-file-browser-body min-h-0 flex-1 bg-white${viewMode === "index" ? " is-index-view" : ""}`}>
       {loading ? <SkeletonLoader columns={6} /> : viewMode === "grid" ? (
         <FileGridView
           folders={filteredContents.folders}
@@ -1200,6 +1476,37 @@ export function FileBrowser({
           onColumns={(next) => { setColumnsState(next); try { window.localStorage.setItem("wd-file-columns", JSON.stringify(next)); } catch { /* ignore quota */ } }}
         />
       )}
+      {!loading && (pagination.hasMore || loadingMore || loadMoreError) ? (
+        <div className="flex w-full max-w-full flex-col items-center gap-2 px-3 py-3">
+          {loadingMore ? (
+            <div className="flex w-full max-w-full flex-col gap-2" aria-busy="true" aria-label={label("files.loadingMore")}>
+              {[0, 1, 2].map((row) => (
+                <span key={row} className="imkan-skeleton block h-4 w-full" role="presentation" />
+              ))}
+              <span className="sr-only" role="status">{label("files.loadingMore")}</span>
+            </div>
+          ) : null}
+          <div ref={sentinelRef} aria-hidden="true" className="h-1 w-full" />
+          {pagination.hasMore ? (
+            <button
+              type="button"
+              className="imkan-button-secondary min-h-[44px] px-4"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {label("files.loadMore")}
+            </button>
+          ) : null}
+          {loadMoreError ? (
+            <button type="button" className="imkan-button-secondary min-h-[44px] px-4" onClick={() => void loadMore()}>
+              {label("feedback.retry")}
+            </button>
+          ) : null}
+          <span className="sr-only" role="status" aria-live="polite">
+            {label("files.loadedCount").replace("{count}", String(folders.length + files.length))}
+          </span>
+        </div>
+      ) : null}
       </div>
       </div>
 

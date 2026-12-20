@@ -583,6 +583,9 @@ model Folder {
   fileCollections FileCollection[]
 
   @@index([orgId, parentId])
+  @@index([parentId])
+  @@index([teamFolderId, parentId])
+  @@index([orgId, name])
   @@index([orgId, teamFolderId])
   @@index([orgId, folderType])
   @@index([ownerId])
@@ -640,6 +643,9 @@ model File {
   dataTemplateBindings FileDataTemplateBinding[]
 
   @@index([orgId, folderId])
+  @@index([orgId, folderId, deletedAt])
+  @@index([orgId, deletedAt, updatedAt])
+  @@index([orgId, deletedAt, size])
   @@index([orgId, status])
   @@index([orgId, fileType])
   @@index([orgId, ownerId])
@@ -1264,6 +1270,7 @@ model TrashEntry {
 
   @@index([orgId, expiresAt])
   @@index([orgId, deletedAt])
+  @@index([orgId, restoredAt, deletedAt])
   @@index([fileId])
   @@index([folderId])
   @@map("trash_entries")
@@ -1461,6 +1468,7 @@ model Favorite {
 
   @@unique([userId, resourceType, resourceId])
   @@index([orgId, userId])
+  @@index([orgId, userId, createdAt])
   @@map("favorites")
 }
 

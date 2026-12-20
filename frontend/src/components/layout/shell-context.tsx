@@ -74,7 +74,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     setInspectorOpenState(storedInspector === "1");
     setInspectorTabState(readTab());
     if (storedInspector != null) return;
-    import("../../lib/api/organization").then(({ getWorkspacePolicy }) => getWorkspacePolicy()).then((policy) => {
+    // Reuse the shared /bootstrap request (it carries workspacePolicy)
+    // instead of a separate policy call on first shell mount.
+    import("../../lib/api/bootstrap").then(({ getWorkspaceBootstrap }) => getWorkspaceBootstrap()).then((boot) => boot.workspacePolicy).then((policy) => {
+      if (!policy) return;
       if (policy.previewPanel === "DETAILS" || policy.previewPanel === "DATA_TEMPLATE" || policy.previewPanel === "COMMENTS") {
         setInspectorOpenState(true);
       }

@@ -1493,11 +1493,14 @@ export class FilesService {
       orderBy: { updatedAt: 'desc' },
       select: { id: true, orgId: true, name: true, ownerId: true, folder: { select: { teamFolderId: true } } },
     });
-    const visible: string[] = [];
-    for (const file of candidates) {
-      if (await this.canReadFile(user, file)) visible.push(file.id);
-      if (visible.length >= 100) break;
-    }
+    const readable = await this.effective.canReadMany(
+      user,
+      candidates.map((file) => ({ resourceType: ResourceType.FILE, resourceId: file.id })),
+    );
+    const visible = candidates
+      .filter((file) => readable.get(`FILE:${file.id}`))
+      .slice(0, 100)
+      .map((file) => file.id);
     if (!visible.length) return [];
     const rows = await this.prisma.fileActivity.findMany({
       where: { orgId: user.org_id, fileId: { in: visible } },
@@ -1590,7 +1593,17 @@ export class FilesService {
       include: {
         owner: { select: { id: true, name: true, email: true } },
         folder: { select: { id: true, name: true, teamFolderId: true } },
-        metadata: true,
+        // Explicit select: metadata.contentText/ocrText are LongText
+        // (full extracted document text) and were shipped on every
+        // details open; nothing in the client reads them here.
+        metadata: {
+          select: {
+            id: true, fileId: true, width: true, height: true, duration: true,
+            pageCount: true, encoding: true, language: true, title: true,
+            description: true, customFields: true, createdAt: true,
+            updatedAt: true, dataTemplateId: true,
+          },
+        },
         tags: { include: { tag: true } },
       },
     });
@@ -2111,9 +2124,13 @@ export class FilesService {
       },
     });
 
+    const readableMap = await this.effective.canReadMany(
+      user,
+      candidates.map((file) => ({ resourceType: ResourceType.FILE, resourceId: file.id })),
+    );
     const readable = [];
     for (const file of candidates) {
-      if (!(await this.canReadFile(user, file))) continue;
+      if (!readableMap.get(`FILE:${file.id}`)) continue;
       readable.push({
         id: file.id,
         name: file.name,
@@ -2138,6 +2155,8 @@ export class FilesService {
     const entries = await this.prisma.trashEntry.findMany({
       where: { orgId: user.org_id, restoredAt: null, fileId: { not: null } },
       orderBy: { deletedAt: 'desc' },
+      // Bounded: trash was returned unbounded however large it grew.
+      take: 1000,
       include: { file: { select: { id: true, name: true, originalName: true, size: true, mimeType: true, extension: true, deletedAt: true, updatedAt: true } } },
     });
     return entries.map((entry) => ({ ...entry, file: entry.file ? { ...entry.file, size: Number(entry.file.size) } : null }));
