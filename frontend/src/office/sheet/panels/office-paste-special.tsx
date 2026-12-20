@@ -6,18 +6,20 @@ import type { PasteMode } from '../clipboard/paste-special-logic';
 
 type OfficePasteSpecialProps = {
   open: boolean;
+  ar?: boolean;
   onClose: () => void;
   onApply: (mode: PasteMode) => void;
 };
 
-const MODES: { value: PasteMode; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'values', label: 'Values' },
-  { value: 'formulas', label: 'Formulas' },
-  { value: 'formats', label: 'Formats' },
+const MODES: { value: PasteMode; label: string; labelAr: string }[] = [
+  { value: 'all', label: 'All', labelAr: 'الكل' },
+  { value: 'values', label: 'Values', labelAr: 'القيم' },
+  { value: 'formulas', label: 'Formulas', labelAr: 'الصيغ' },
+  { value: 'formats', label: 'Formats', labelAr: 'التنسيقات' },
 ];
 
-export function OfficePasteSpecial({ open, onClose, onApply }: OfficePasteSpecialProps) {
+export function OfficePasteSpecial({ open, ar, onClose, onApply }: OfficePasteSpecialProps) {
+  const t = (en: string, arText: string) => (ar ? arText : en);
   const [mode, setMode] = useState<PasteMode>('all');
 
   useEffect(() => {
@@ -30,23 +32,23 @@ export function OfficePasteSpecial({ open, onClose, onApply }: OfficePasteSpecia
   };
 
   return (
-    <OfficeModal open={open} onClose={onClose} title="Paste Special" panelClassName="max-w-[360px]">
-      <div className="space-y-3 p-4 text-[13px]">
+    <OfficeModal open={open} onClose={onClose} title={t('Paste Special', 'لصق خاص')} panelClassName="max-w-[360px]">
+      <div className="space-y-3 p-4 text-[13px]" dir={ar ? 'rtl' : 'ltr'}>
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-[12px] font-medium text-[#30343b]">Paste</legend>
+          <legend className="mb-2 text-[12px] font-medium text-[#30343b]">{t('Paste', 'لصق')}</legend>
           {MODES.map((item) => (
             <label key={item.value} className="flex items-center gap-2 text-[12px] text-[#30343b]">
               <input type="radio" name="paste-mode" checked={mode === item.value} onChange={() => setMode(item.value)} />
-              {item.label}
+              {ar ? item.labelAr : item.label}
             </label>
           ))}
         </fieldset>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="rounded border px-3 py-1.5 text-[12px] hover:bg-[#f3f5f7]" onClick={onClose}>
-            Cancel
+            {t('Cancel', 'إلغاء')}
           </button>
           <button type="button" className="rounded bg-[var(--wd-primary)] px-3 py-1.5 text-[12px] text-white" onClick={submit}>
-            Apply
+            {t('Apply', 'تطبيق')}
           </button>
         </div>
       </div>

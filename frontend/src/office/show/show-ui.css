@@ -37,9 +37,10 @@
   gap: 1px;
   height: var(--show-qat-height);
   padding: 0 6px;
-  border-bottom: 1px solid var(--show-border);
-  background: #fff;
+  background: var(--imkan-office-charcoal, #232a31);
+  color: var(--imkan-office-on-charcoal, #eef2f7);
 }
+.imkan-show .show-qat .show-icon-btn { color: var(--imkan-office-on-charcoal, #eef2f7); }
 
 .imkan-show .show-titlebar {
   display: grid;
@@ -48,7 +49,20 @@
   gap: 12px;
   height: var(--show-titlebar-height);
   padding: 0 10px;
-  border-bottom: 1px solid var(--show-border);
+  background: linear-gradient(100deg, var(--imkan-office-charcoal, #232a31) 0 72%, var(--imkan-office-charcoal-2, #2b333b) 72% 100%);
+  color: var(--imkan-office-on-charcoal, #eef2f7);
+  border-bottom: 2px solid var(--imkan-office-blue, #2c66dd);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.imkan-show .show-titlebar::-webkit-scrollbar { display: none; }
+.imkan-show .show-app-name { color: var(--imkan-office-on-charcoal-muted, #aeb9c6) !important; }
+.imkan-show .show-doc-title { color: #fff; }
+.imkan-show .show-save-state { color: var(--imkan-office-on-charcoal-muted, #aeb9c6); white-space: nowrap; }
+@media (max-width: 640px) {
+  .imkan-show .show-titlebar { grid-template-columns: minmax(120px, 1fr) auto; }
+  .imkan-show .show-search { display: none; }
 }
 
 .imkan-show .show-titlebar-start {
@@ -325,6 +339,12 @@
 }
 
 .imkan-show .show-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
   margin-bottom: var(--show-thumbnail-gap);
   cursor: pointer;
 }
@@ -505,10 +525,13 @@
   height: var(--show-status-height);
   gap: 10px;
   padding: 0 10px;
-  border-top: 1px solid var(--show-border-strong);
-  background: #fff;
+  border-top: 2px solid var(--imkan-office-blue, #2c66dd);
+  background: var(--imkan-office-charcoal, #232a31);
   font-size: 11px;
-  color: var(--show-muted);
+  color: var(--imkan-office-on-charcoal-muted, #aeb9c6);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .imkan-show .show-status-sep {
@@ -544,7 +567,7 @@
 
 .imkan-show .show-zoom-slider {
   width: 88px;
-  accent-color: var(--show-accent);
+  accent-color: var(--imkan-office-blue, #2c66dd);
 }
 
 .imkan-show .tool {
@@ -1118,4 +1141,145 @@
   background: #fef2f2;
   border-radius: 8px;
   padding: 8px 10px;
+}
+
+/* Zoho Office shell integration (phase 1): insert toolbar, inspectors, status */
+.imkan-show { max-width: 100vw; overflow: hidden; }
+.imkan-show .show-insert-toolbar {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: visible; padding: 4px 8px;
+  scrollbar-width: thin; white-space: nowrap;
+}
+.imkan-show .show-insert-group { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.imkan-show .show-insert-sep { width: 1px; align-self: stretch; background: #e2e8f0; margin: 2px 2px; flex-shrink: 0; }
+.imkan-show .show-insert-spacer { flex: 1; min-width: 8px; }
+.imkan-show .show-insert-btn {
+  display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent;
+  background: transparent; border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  color: #1e293b; cursor: pointer; list-style: none; white-space: nowrap;
+}
+.imkan-show .show-insert-btn:hover { background: #f1f5f9; border-color: #e2e8f0; }
+.imkan-show .show-insert-btn-icon { display: inline-flex; color: #475569; }
+.imkan-show .show-insert-layout { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; padding-inline-start: 4px; }
+.imkan-show .show-insert-layout select { border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 6px; font-size: 12px; background: #fff; max-width: 150px; }
+.imkan-show .show-insert-present {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  background: #ea580c; color: #fff; border: none; border-radius: 6px;
+  padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.imkan-show .show-insert-present:hover { background: #c2410c; }
+.imkan-show .show-insert-drop { position: relative; flex-shrink: 0; }
+.imkan-show .show-insert-drop > summary::-webkit-details-marker { display: none; }
+.imkan-show .show-insert-menu {
+  position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 90;
+  min-width: 170px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.imkan-show .show-insert-menu > button {
+  text-align: start; border: none; background: transparent; border-radius: 6px;
+  padding: 7px 10px; font-size: 12px; color: #1e293b; cursor: pointer;
+}
+.imkan-show .show-insert-menu > button:hover { background: #f1f5f9; }
+.imkan-show .show-shape-grid { display: grid; grid-template-columns: repeat(4, 40px); gap: 4px; }
+.imkan-show .show-shape-cell {
+  width: 40px; height: 36px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; background: transparent; border-radius: 6px; cursor: pointer;
+}
+.imkan-show .show-shape-cell:hover { background: #f1f5f9; border-color: #e2e8f0; }
+.imkan-show .show-shape-glyph { display: block; width: 24px; height: 20px; background: #93c5fd; border: 1px solid #64748b; box-sizing: border-box; }
+
+.imkan-show .show-insp { width: min(300px, 86vw); max-height: 100%; overflow-y: auto; padding: 12px 14px; font-size: 12px; color: #1e293b; background: #fff; }
+.imkan-show .show-insp-section { margin-bottom: 16px; }
+.imkan-show .show-insp-section-title { font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; margin-bottom: 8px; }
+.imkan-show .show-insp-input { width: 100%; min-width: 0; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px; font-size: 12px; background: #fff; }
+.imkan-show .show-insp-input--inline { width: 110px; flex-shrink: 0; }
+.imkan-show .show-insp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.imkan-show .show-insp-inline { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.imkan-show .show-insp-btn { border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; padding: 5px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.imkan-show .show-insp-btn:hover:not(:disabled) { background: #f8fafc; }
+.imkan-show .show-insp-btn:disabled { opacity: 0.45; cursor: default; }
+.imkan-show .show-insp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.imkan-show .show-insp-chip { border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+.imkan-show .show-insp-chip:hover:not(:disabled) { background: #f1f5f9; }
+.imkan-show .show-insp-chip.is-active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.imkan-show .show-insp-chip--danger { color: #b91c1c; }
+.imkan-show .show-insp-chip:disabled { opacity: 0.45; cursor: default; }
+.imkan-show .show-insp-check { display: flex; align-items: flex-start; gap: 7px; margin: 7px 0; cursor: pointer; }
+.imkan-show .show-insp-hint { color: #94a3b8; font-size: 11px; margin: 6px 0; }
+.imkan-show .show-insp-error { color: #b91c1c; font-size: 11px; margin: 6px 0; }
+.imkan-show .show-comment { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin: 8px 0; }
+.imkan-show .show-comment.is-resolved { opacity: 0.55; }
+.imkan-show .show-comment-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.imkan-show .show-comment-time { color: #94a3b8; font-size: 10px; font-weight: 400; }
+.imkan-show .show-comment-text { white-space: pre-wrap; margin: 5px 0; }
+.imkan-show .show-comment-reply { background: #f8fafc; border-radius: 6px; padding: 5px 7px; margin: 4px 0; }
+.imkan-show .show-history-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin: 8px 0; }
+.imkan-show .show-history-main { min-width: 0; }
+.imkan-show .show-history-title { font-weight: 600; }
+
+/* Inspector properties panel fills the shell inspector slot */
+.imkan-show .show-insp-properties { width: min(300px, 86vw); max-height: 100%; overflow-y: auto; background: #fff; }
+.imkan-show .show-insp-properties .show-props-panel { width: 100%; border: none; box-shadow: none; animation: none; }
+
+/* Thumbnail rail: inline-start (flips in RTL), hidden-slide state, footer */
+.imkan-show .show-thumbs { border-inline-end: 1px solid #e2e8f0; border-right: none; flex-shrink: 0; }
+.imkan-show .show-thumb[data-hidden="true"] .show-thumb-slide { opacity: 0.45; }
+.imkan-show .show-thumb-hidden {
+  position: absolute; inset-inline-end: 3px; top: 3px; font-size: 9px;
+  background: rgba(15, 23, 42, 0.75); color: #fff; padding: 1px 5px; border-radius: 999px;
+}
+.imkan-show .show-slide-footer {
+  position: absolute; inset-inline: 4%; bottom: 2.5%; display: flex;
+  justify-content: space-between; gap: 12px; font-size: 11px; color: #64748b;
+  pointer-events: none; z-index: 3;
+}
+.imkan-show .show-status-inline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.imkan-show .show-status-inline button {
+  border: 1px solid transparent; background: transparent; border-radius: 5px;
+  padding: 2px 7px; font-size: 11px; color: inherit; cursor: pointer; white-space: nowrap;
+}
+.imkan-show .show-status-inline button:hover { background: rgba(100, 116, 139, 0.14); }
+.imkan-show .show-status-inline button[aria-pressed="true"] { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
+.imkan-show .show-error-banner {
+  flex-shrink: 0; padding: 6px 12px; font-size: 12px; color: #991b1b;
+  background: #fef2f2; border-bottom: 1px solid #fecaca;
+}
+
+@media (max-width: 720px) {
+  .imkan-show .show-thumbs { width: 72px; padding: 6px 4px; }
+  .imkan-show .show-thumbs-add { font-size: 0; height: 44px; min-height: 44px; }
+  .imkan-show .show-thumb { min-height: 44px; }
+  .imkan-show .show-thumbs-add::after { content: '+'; font-size: 14px; }
+  .imkan-show .show-canvas-wrap { padding: 10px; }
+  .imkan-show .show-slide { width: min(100%, 960px); min-height: 120px; }
+  .imkan-show .show-notes-panel { --show-notes-height: 72px; }
+  .imkan-show .show-insert-btn { padding: 5px 6px; }
+  .imkan-show .show-insert-layout span { display: none; }
+}
+.imkan-show .show-shell-children { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
+/* Bottom space for the mobile toolbar + thumbnail strip is reserved by
+   the shell (.wz-shell padding-bottom in office-zoho.css). */
+
+/* Deep phase: diagram nodes, media embed, master roles, presenter remote */
+.imkan-show .show-props-inline { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.imkan-show .show-props-inline input { flex: 1; min-width: 0; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px; font-size: 12px; background: inherit; color: inherit; }
+.imkan-show .show-props-mini { border: 1px solid #e2e8f0; border-radius: 6px; background: transparent; color: #b91c1c; width: 26px; height: 26px; cursor: pointer; flex-shrink: 0; }
+.imkan-show .show-props-mini:disabled { opacity: 0.4; cursor: default; }
+.imkan-show .show-props-error { color: #b91c1c; font-size: 11px; margin: 6px 0; }
+.imkan-show .show-media-poster-preview { max-width: 100%; max-height: 110px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 6px 0; object-fit: contain; }
+.imkan-show .show-insp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.imkan-show .show-insp-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; min-width: 0; }
+.imkan-show .show-master-role { border-top: 1px dashed #e2e8f0; margin-top: 8px; padding-top: 4px; }
+.imkan-show .show-anim-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.imkan-show .show-anim-step { font-size: 10px; border: 1px solid #e2e8f0; border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+.show-presenter-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+@media (max-width: 860px) {
+  .show-presenter-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow-y: auto; }
+  .show-presenter-grid aside { max-height: 44vh; }
+}
+@media (prefers-color-scheme: dark) {
+  .imkan-show .show-props-inline input { border-color: #334155; }
+  .imkan-show .show-props-mini, .imkan-show .show-anim-step { border-color: #334155; }
+  .imkan-show .show-master-role { border-top-color: #334155; }
 }

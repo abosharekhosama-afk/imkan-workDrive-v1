@@ -8,34 +8,36 @@ type ChartPanelTab = 'type' | 'data' | 'title' | 'legend' | 'axes';
 type ChartPanelType = 'column' | 'bar' | 'line' | 'pie' | 'area' | 'scatter';
 
 type OfficeChartPanelProps = {
+  ar?: boolean;
   chart: SheetChart;
   open: boolean;
   onClose: () => void;
   onChange: (patch: Partial<SheetChart>) => void;
 };
 
-const CHART_TYPES: { value: ChartPanelType; label: string }[] = [
-  { value: 'column', label: 'Column' },
-  { value: 'bar', label: 'Bar' },
-  { value: 'line', label: 'Line' },
-  { value: 'pie', label: 'Pie' },
-  { value: 'area', label: 'Area' },
-  { value: 'scatter', label: 'Scatter' },
+const CHART_TYPES: { value: ChartPanelType; label: string; labelAr: string }[] = [
+  { value: 'column', label: 'Column', labelAr: 'أعمدة' },
+  { value: 'bar', label: 'Bar', labelAr: 'أشرطة' },
+  { value: 'line', label: 'Line', labelAr: 'خطي' },
+  { value: 'pie', label: 'Pie', labelAr: 'دائري' },
+  { value: 'area', label: 'Area', labelAr: 'مساحي' },
+  { value: 'scatter', label: 'Scatter', labelAr: 'مبعثر' },
 ];
 
-const TABS: { id: ChartPanelTab; label: string }[] = [
-  { id: 'type', label: 'Type' },
-  { id: 'data', label: 'Data' },
-  { id: 'title', label: 'Title' },
-  { id: 'legend', label: 'Legend' },
-  { id: 'axes', label: 'Axes' },
+const TABS: { id: ChartPanelTab; label: string; labelAr: string }[] = [
+  { id: 'type', label: 'Type', labelAr: 'النوع' },
+  { id: 'data', label: 'Data', labelAr: 'البيانات' },
+  { id: 'title', label: 'Title', labelAr: 'العنوان' },
+  { id: 'legend', label: 'Legend', labelAr: 'وسيلة الإيضاح' },
+  { id: 'axes', label: 'Axes', labelAr: 'المحاور' },
 ];
 
 const inputClass =
   'mt-1 h-8 w-full rounded border border-[#d4d7da] px-2 text-[13px] outline-none focus:border-[var(--wd-primary)]';
 const labelClass = 'block text-[12px] font-medium text-[#30343b]';
 
-export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChartPanelProps) {
+export function OfficeChartPanel({ ar, chart, open, onClose, onChange }: OfficeChartPanelProps) {
+  const t = (en: string, arText: string) => (ar ? arText : en);
   const [tab, setTab] = useState<ChartPanelTab>('type');
   const [draft, setDraft] = useState(chart);
 
@@ -51,8 +53,8 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
   };
 
   return (
-    <OfficeModal open={open} onClose={onClose} title="Chart Properties" panelClassName="max-w-[460px]">
-      <div className="p-4 text-[13px]">
+    <OfficeModal open={open} onClose={onClose} title={t('Chart Properties', 'خصائص المخطط')} panelClassName="max-w-[460px]">
+      <div className="p-4 text-[13px]" dir={ar ? 'rtl' : 'ltr'}>
         <div className="mb-3 flex flex-wrap gap-1 border-b border-[#e8eaed] pb-2">
           {TABS.map((item) => (
             <button
@@ -63,7 +65,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
               }`}
               onClick={() => setTab(item.id)}
             >
-              {item.label}
+              {ar ? item.labelAr : item.label}
             </button>
           ))}
         </div>
@@ -78,7 +80,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
                   checked={draft.type === item.value}
                   onChange={() => patch({ type: item.value })}
                 />
-                {item.label}
+                {ar ? item.labelAr : item.label}
               </label>
             ))}
           </div>
@@ -87,7 +89,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
         {tab === 'data' ? (
           <div className="space-y-3">
             <label className={labelClass}>
-              Range start
+              {t('Range start', 'بداية النطاق')}
               <input
                 value={draft.rangeStart}
                 onChange={(e) => patch({ rangeStart: e.target.value.toUpperCase() })}
@@ -95,7 +97,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
               />
             </label>
             <label className={labelClass}>
-              Range end
+              {t('Range end', 'نهاية النطاق')}
               <input
                 value={draft.rangeEnd}
                 onChange={(e) => patch({ rangeEnd: e.target.value.toUpperCase() })}
@@ -107,7 +109,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
 
         {tab === 'title' ? (
           <label className={labelClass}>
-            Chart title
+            {t('Chart title', 'عنوان المخطط')}
             <input value={draft.title} onChange={(e) => patch({ title: e.target.value })} className={inputClass} />
           </label>
         ) : null}
@@ -115,14 +117,14 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
         {tab === 'legend' ? (
           <label className="flex items-center gap-2 text-[12px] text-[#30343b]">
             <input type="checkbox" checked={draft.legend} onChange={(e) => patch({ legend: e.target.checked })} />
-            Show legend
+            {t('Show legend', 'إظهار وسيلة الإيضاح')}
           </label>
         ) : null}
 
         {tab === 'axes' ? (
           <div className="space-y-3">
             <label className={labelClass}>
-              X-axis title
+              {t('X-axis title', 'عنوان المحور الأفقي')}
               <input
                 value={draft.xAxis?.title ?? ''}
                 onChange={(e) => patch({ xAxis: { ...draft.xAxis, title: e.target.value } })}
@@ -130,7 +132,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
               />
             </label>
             <label className={labelClass}>
-              Y-axis title
+              {t('Y-axis title', 'عنوان المحور العمودي')}
               <input
                 value={draft.yAxis?.title ?? ''}
                 onChange={(e) => patch({ yAxis: { ...draft.yAxis, title: e.target.value } })}
@@ -142,7 +144,7 @@ export function OfficeChartPanel({ chart, open, onClose, onChange }: OfficeChart
 
         <div className="mt-4 flex justify-end">
           <button type="button" className="rounded border px-3 py-1.5 text-[12px] hover:bg-[#f3f5f7]" onClick={onClose}>
-            Close
+            {t('Close', 'إغلاق')}
           </button>
         </div>
       </div>

@@ -8,9 +8,9 @@ test('show ribbon exposes only the supported presentation tabs', () => {
 });
 
 test('insert, transition, and animation catalogs match the show engine', () => {
-  assert.deepEqual(SHOW_INSERTS, ['text', 'shape', 'image', 'table', 'line', 'video', 'audio']);
-  assert.deepEqual(SHOW_TRANSITIONS, ['none', 'fade', 'slide']);
-  assert.deepEqual(SHOW_ANIMATIONS, ['none', 'fade', 'zoom', 'slide-in']);
+  assert.deepEqual(SHOW_INSERTS, ['text', 'shape', 'image', 'table', 'line', 'video', 'audio', 'chart']);
+  assert.deepEqual(SHOW_TRANSITIONS, ['none', 'fade', 'slide', 'zoom', 'wipe', 'flip']);
+  assert.deepEqual(SHOW_ANIMATIONS, ['none', 'fade', 'zoom', 'slide-in', 'float', 'pulse', 'spin', 'bounce', 'swivel']);
 });
 
 test('show shortcuts route to real commands and ignore typing', () => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
+import { officeEditorHref } from "@/lib/office-editor-route";
 import { ImkanOptionPicker } from "@/components/imkan-option-picker";
 import { TemplateVariablesPanel } from "@/components/templates/template-variables-panel";
 import {
@@ -131,7 +132,7 @@ export default function TemplateStudioPage() {
         {message && <span className="hidden rounded-lg bg-emerald-50 px-3 py-2 text-[10px] text-emerald-700 md:block">{message}</span>}
         {error && <span className="hidden max-w-[320px] truncate rounded-lg bg-red-50 px-3 py-2 text-[10px] text-red-600 md:block">{error}</span>}
         <button type="button" onClick={() => router.push(`/files/templates/builder/${templateId}`)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">{text(ar, "Open Builder", "فتح المنشئ")}</button>
-        <button type="button" onClick={async () => { try { const created = await useTemplate(templateId, { name: `${template.name} working copy` }); const route = created.office?.type === 'SHEET' ? 'sheet' : created.office?.type === 'SHOW' ? 'show' : 'writer'; router.push(`/office/${route}/${created.file_id}?templateId=${encodeURIComponent(templateId)}`); } catch (e) { setError(e instanceof Error ? e.message : text(ar, 'Unable to open the content editor.', 'تعذر فتح محرر المحتوى.')); } }} className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">{text(ar, "Edit Content", "تحرير المحتوى")}</button>
+        <button type="button" onClick={async () => { try { const created = await useTemplate(templateId, { name: `${template.name} working copy` }); const href = officeEditorHref({ fileId: created.file_id, documentType: created.office?.type, templateId }) ?? `/office/writer/${created.file_id}?templateId=${encodeURIComponent(templateId)}`; router.push(href); } catch (e) { setError(e instanceof Error ? e.message : text(ar, 'Unable to open the content editor.', 'تعذر فتح محرر المحتوى.')); } }} className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">{text(ar, "Edit Content", "تحرير المحتوى")}</button>
         <button type="button" onClick={() => setAutomationOpen(true)} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white">{text(ar, "Generate", "إنشاء مستند")}</button>
         <button type="button" disabled={busy || !builder?.canPublish || !dirty} onClick={() => void publish()} className="rounded-lg bg-[var(--wd-primary)] px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{text(ar, "Publish", "نشر")}</button>
       </div>

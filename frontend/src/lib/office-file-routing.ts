@@ -27,9 +27,13 @@ export function imkanOfficeEditorPath(fileId: string, fileName: string, mimeType
   return editor ? `/office/${editor}/${encodeURIComponent(fileId)}` : null;
 }
 
-/** Always Univer for every editable office type. */
-export function officeEditorPath(fileId: string, fileName: string, mimeType?: string | null): string | null {
+/**
+ * Editor path — IMKAN Writer/Sheet/Show only. Univer is disabled by owner
+ * decision (code retained, unreachable), so the legacy `engine` parameter
+ * is accepted for call-site compatibility and always ignored.
+ */
+export function officeEditorPath(fileId: string, fileName: string, mimeType?: string | null, _engine?: string | null): string | null {
   const editor = resolveOfficeEditor(fileName, mimeType);
   if (!editor) return null;
-  return `/office/univer/${encodeURIComponent(fileId)}?kind=${editor}`;
+  return `/office/${editor}/${encodeURIComponent(fileId)}`;
 }

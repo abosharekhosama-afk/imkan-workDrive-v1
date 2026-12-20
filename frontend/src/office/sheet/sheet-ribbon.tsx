@@ -7,6 +7,14 @@ import type { CellFormat, NumberFormat } from './model';
 export type SheetRibbonTab = 'home' | 'insert' | 'formulas' | 'data' | 'layout' | 'review' | 'view';
 
 type SheetRibbonProps = {
+  ar?: boolean;
+  onCleaning?: () => void;
+  onWhatIf?: () => void;
+  onProtection?: () => void;
+  onExternalData?: () => void;
+  onImage?: () => void;
+  onSparkline?: () => void;
+  onPrintPreview?: () => void;
   tab: SheetRibbonTab;
   onTabChange: (tab: SheetRibbonTab) => void;
   format?: CellFormat;
@@ -78,15 +86,19 @@ type SheetRibbonProps = {
   fillColorControl: ReactNode;
 };
 
-const TABS: [SheetRibbonTab, string][] = [
-  ['home', 'Home'],
-  ['insert', 'Insert'],
-  ['formulas', 'Formulas'],
-  ['data', 'Data'],
-  ['layout', 'Layout'],
-  ['review', 'Review'],
-  ['view', 'View'],
+const TABS: [SheetRibbonTab, string, string][] = [
+  ['home', 'Home', 'الرئيسية'],
+  ['insert', 'Insert', 'إدراج'],
+  ['formulas', 'Formulas', 'الصيغ'],
+  ['data', 'Data', 'بيانات'],
+  ['layout', 'Layout', 'تخطيط'],
+  ['review', 'Review', 'مراجعة'],
+  ['view', 'View', 'عرض'],
 ];
+const NUMBER_FORMAT_AR: Record<string, string> = {
+  general: 'عام', number: 'رقم', currency: 'عملة', accounting: 'محاسبة',
+  percent: 'نسبة مئوية', date: 'تاريخ', time: 'وقت', datetime: 'تاريخ ووقت', scientific: 'علمي',
+};
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -106,7 +118,6 @@ function Btn({ label, title, onClick, active, disabled, glyph }: { label: string
     <button
       type="button"
       title={title ?? label}
-      aria-label={title ?? label}
       aria-pressed={active || undefined}
       disabled={disabled || !onClick}
       onClick={onClick}
@@ -119,10 +130,11 @@ function Btn({ label, title, onClick, active, disabled, glyph }: { label: string
 }
 
 export function SheetRibbon(p: SheetRibbonProps) {
+  const t = (en: string, arText: string) => (p.ar ? arText : en);
   return (
     <div className="sheet-ribbon">
       <div className="sheet-ribbon-tabs" role="tablist">
-        {TABS.map(([id, label]) => (
+        {TABS.map(([id, label, labelAr]) => (
           <button
             key={id}
             type="button"
@@ -131,158 +143,174 @@ export function SheetRibbon(p: SheetRibbonProps) {
             onClick={() => p.onTabChange(id)}
             className="sheet-ribbon-tab"
           >
-            {label}
+            {p.ar ? labelAr : label}
           </button>
         ))}
       </div>
       <div className="sheet-ribbon-body">
         {p.tab === 'home' ? (
           <>
-            <Group label="Clipboard">
-              <Btn label="Cut" glyph="X" onClick={p.onCut} />
-              <Btn label="Copy" glyph="C" onClick={p.onCopy} />
-              <Btn label="Paste" glyph="P" onClick={p.onPaste} />
-              <Btn label="Special" title="Paste Special" glyph="S" onClick={p.onPasteSpecial} />
-              <Btn label="Painter" glyph="F" onClick={p.onPaint} active={p.paintActive} />
+            <Group label={t("Clipboard", "الحافظة")}>
+              <Btn label={t("Cut", "قص")} glyph="X" onClick={p.onCut} />
+              <Btn label={t("Copy", "نسخ")} glyph="C" onClick={p.onCopy} />
+              <Btn label={t("Paste", "لصق")} glyph="P" onClick={p.onPaste} />
+              <Btn label={t("Special", "خاص")} title={t("Paste Special", "لصق خاص")} glyph="S" onClick={p.onPasteSpecial} />
+              <Btn label={t("Painter", "نسخ التنسيق")} glyph="F" onClick={p.onPaint} active={p.paintActive} />
             </Group>
             <Divider />
-            <Group label="Font">
+            <Group label={t("Font", "الخط")}>
               {p.fontFamilyControl}
               {p.fontSizeControl}
-              <Btn label="Bold" onClick={p.onBold} active={!!p.format?.bold} />
-              <Btn label="Italic" onClick={p.onItalic} active={!!p.format?.italic} />
-              <Btn label="Underline" onClick={p.onUnderline} active={!!p.format?.underline} />
-              <Btn label="Strike" onClick={p.onStrike} active={!!p.format?.strike} />
+              <Btn label={t("Bold", "عريض")} onClick={p.onBold} active={!!p.format?.bold} />
+              <Btn label={t("Italic", "مائل")} onClick={p.onItalic} active={!!p.format?.italic} />
+              <Btn label={t("Underline", "تسطير")} onClick={p.onUnderline} active={!!p.format?.underline} />
+              <Btn label={t("Strike", "شطب")} onClick={p.onStrike} active={!!p.format?.strike} />
               {p.textColorControl}
               {p.fillColorControl}
             </Group>
             <Divider />
-            <Group label="Alignment">
-              <Btn label="Left" onClick={() => p.onAlign('start')} active={p.format?.align === 'start' || !p.format?.align} />
-              <Btn label="Center" onClick={() => p.onAlign('center')} active={p.format?.align === 'center'} />
-              <Btn label="Right" onClick={() => p.onAlign('end')} active={p.format?.align === 'end'} />
-              <Btn label="Top" onClick={() => p.onVerticalAlign('top')} active={p.verticalAlign === 'top'} />
-              <Btn label="Middle" onClick={() => p.onVerticalAlign('middle')} active={p.verticalAlign === 'middle'} />
-              <Btn label="Bottom" onClick={() => p.onVerticalAlign('bottom')} active={p.verticalAlign === 'bottom'} />
-              <Btn label="Wrap" onClick={() => p.onWrap(!p.wrap)} active={p.wrap} />
-              <Btn label="Merge" onClick={p.onMerge} />
+            <Group label={t("Alignment", "المحاذاة")}>
+              <Btn label={t("Left", "يسار")} onClick={() => p.onAlign('start')} active={p.format?.align === 'start' || !p.format?.align} />
+              <Btn label={t("Center", "وسط")} onClick={() => p.onAlign('center')} active={p.format?.align === 'center'} />
+              <Btn label={t("Right", "يمين")} onClick={() => p.onAlign('end')} active={p.format?.align === 'end'} />
+              <Btn label={t("Top", "أعلى")} onClick={() => p.onVerticalAlign('top')} active={p.verticalAlign === 'top'} />
+              <Btn label={t("Middle", "منتصف")} onClick={() => p.onVerticalAlign('middle')} active={p.verticalAlign === 'middle'} />
+              <Btn label={t("Bottom", "أسفل")} onClick={() => p.onVerticalAlign('bottom')} active={p.verticalAlign === 'bottom'} />
+              <Btn label={t("Wrap", "التفاف")} onClick={() => p.onWrap(!p.wrap)} active={p.wrap} />
+              <Btn label={t("Merge", "دمج")} onClick={p.onMerge} />
             </Group>
             <Divider />
-            <Group label="Number">
+            <Group label={t("Number", "الرقم")}>
               <select
-                aria-label="Number format"
+                aria-label={t("Number format", "تنسيق الرقم")}
                 value={p.numberFormat}
                 onChange={(e) => p.onNumberFormat(e.target.value as NumberFormat)}
                 className="sheet-combo max-w-[120px]"
               >
                 {NUMBER_FORMAT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  <option key={opt.value} value={opt.value}>{p.ar ? (NUMBER_FORMAT_AR[opt.value] ?? opt.label) : opt.label}</option>
                 ))}
               </select>
-              <Btn label=".0+" title="Increase decimal" onClick={p.onDecimalIncrease} />
-              <Btn label=".0-" title="Decrease decimal" onClick={p.onDecimalDecrease} />
+              <Btn label=".0+" title={t("Increase decimal", "زيادة المنازل العشرية")} onClick={p.onDecimalIncrease} />
+              <Btn label=".0-" title={t("Decrease decimal", "تقليل المنازل العشرية")} onClick={p.onDecimalDecrease} />
             </Group>
             <Divider />
-            <Group label="Editing">
-              <Btn label="AutoSum" onClick={p.onAutoSum} />
-              <Btn label="Fill" onClick={p.onFillDown} />
-              <Btn label="Clear" onClick={p.onClear} />
-              <Btn label="Find" onClick={p.onFind} />
-              <Btn label="Replace" onClick={p.onReplace} />
+            <Group label={t("Editing", "تحرير")}>
+              <Btn label={t("AutoSum", "جمع تلقائي")} onClick={p.onAutoSum} />
+              <Btn label={t("Fill", "تعبئة")} onClick={p.onFillDown} />
+              <Btn label={t("Clear", "مسح")} onClick={p.onClear} />
+              <Btn label={t("Find", "بحث")} onClick={p.onFind} />
+              <Btn label={t("Replace", "استبدال")} onClick={p.onReplace} />
             </Group>
           </>
         ) : null}
         {p.tab === 'insert' ? (
           <>
-            <Group label="Tables">
-              <Btn label="Table" onClick={p.onTable} />
-              <Btn label="Pivot" onClick={p.onPivot} />
+            <Group label={t("Tables", "جداول")}>
+              <Btn label={t("Table", "جدول")} onClick={p.onTable} />
+              <Btn label={t("Pivot", "محوري")} onClick={p.onPivot} />
             </Group>
             <Divider />
-            <Group label="Charts">
-              <Btn label="Column" onClick={() => p.onChart('column')} />
-              <Btn label="Bar" onClick={() => p.onChart('bar')} />
-              <Btn label="Line" onClick={() => p.onChart('line')} />
-              <Btn label="Pie" onClick={() => p.onChart('pie')} />
-              <Btn label="Area" onClick={() => p.onChart('area')} />
-              <Btn label="Scatter" onClick={() => p.onChart('scatter')} />
+            <Group label={t("Charts", "مخططات")}>
+              <Btn label={t("Column", "أعمدة")} onClick={() => p.onChart('column')} />
+              <Btn label={t("Bar", "أشرطة")} onClick={() => p.onChart('bar')} />
+              <Btn label={t("Line", "خطي")} onClick={() => p.onChart('line')} />
+              <Btn label={t("Pie", "دائري")} onClick={() => p.onChart('pie')} />
+              <Btn label={t("Area", "مساحي")} onClick={() => p.onChart('area')} />
+              <Btn label={t("Scatter", "مبعثر")} onClick={() => p.onChart('scatter')} />
             </Group>
             <Divider />
-            <Group label="Rows / Columns">
-              <Btn label="Insert Row" onClick={p.onInsertRows} />
-              <Btn label="Delete Row" onClick={p.onDeleteRows} />
-              <Btn label="Insert Col" onClick={p.onInsertColumns} />
-              <Btn label="Delete Col" onClick={p.onDeleteColumns} />
+            <Group label={t("Media", "وسائط")}>
+              <Btn label={t("Image", "صورة")} glyph="▧" onClick={p.onImage} />
+              <Btn label={t("Sparkline", "خط مصغر")} glyph="∿" onClick={p.onSparkline} />
+            </Group>
+            <Divider />
+            <Group label={t("Rows / Columns", "صفوف / أعمدة")}>
+              <Btn label={t("Insert Row", "إدراج صف")} onClick={p.onInsertRows} />
+              <Btn label={t("Delete Row", "حذف صف")} onClick={p.onDeleteRows} />
+              <Btn label={t("Insert Col", "إدراج عمود")} onClick={p.onInsertColumns} />
+              <Btn label={t("Delete Col", "حذف عمود")} onClick={p.onDeleteColumns} />
             </Group>
           </>
         ) : null}
         {p.tab === 'formulas' ? (
           <>
-            <Group label="Function Library">
-              <Btn label="Insert Function" onClick={p.onOpenFunctions} />
-              <Btn label="AutoSum" onClick={p.onAutoSum} />
+            <Group label={t("Function Library", "مكتبة الدوال")}>
+              <Btn label={t("Insert Function", "إدراج دالة")} onClick={p.onOpenFunctions} />
+              <Btn label={t("AutoSum", "جمع تلقائي")} onClick={p.onAutoSum} />
             </Group>
             <Divider />
-            <Group label="Defined Names">
-              <Btn label="Named Range" onClick={p.onNamedRange} />
+            <Group label={t("Defined Names", "أسماء معرّفة")}>
+              <Btn label={t("Named Range", "نطاق مسمى")} onClick={p.onNamedRange} />
             </Group>
           </>
         ) : null}
         {p.tab === 'data' ? (
           <>
-            <Group label="Sort & Filter">
-              <Btn label="Sort A→Z" onClick={p.onSortAsc} />
-              <Btn label="Sort Z→A" onClick={p.onSortDesc} />
-              <Btn label="Filter" onClick={p.onFilter} />
+            <Group label={t("Sort & Filter", "فرز وتصفية")}>
+              <Btn label={t("Sort A→Z", "فرز تصاعدي")} onClick={p.onSortAsc} />
+              <Btn label={t("Sort Z→A", "فرز تنازلي")} onClick={p.onSortDesc} />
+              <Btn label={t("Filter", "تصفية")} onClick={p.onFilter} />
             </Group>
             <Divider />
-            <Group label="Data Tools">
-              <Btn label="Validation" onClick={p.onValidation} />
-              <Btn label="Conditional" onClick={p.onConditional} />
-              <Btn label="Dedupe" title="Remove Duplicates" onClick={p.onRemoveDuplicates} />
-              <Btn label="Text→Cols" title="Text to Columns" onClick={p.onTextToColumns} />
+            <Group label={t("Data Tools", "أدوات البيانات")}>
+              <Btn label={t("Validation", "التحقق")} onClick={p.onValidation} />
+              <Btn label={t("Conditional", "شرطي")} onClick={p.onConditional} />
+              <Btn label={t("Dedupe", "إزالة التكرار")} title={t("Remove Duplicates", "إزالة التكرارات")} onClick={p.onRemoveDuplicates} />
+              <Btn label={t("Text→Cols", "نص إلى أعمدة")} title={t("Text to Columns", "تقسيم النص إلى أعمدة")} onClick={p.onTextToColumns} />
+              <Btn label={t("Clean", "تنظيف")} title={t("Data cleaning", "تنظيف البيانات")} glyph="✦" onClick={p.onCleaning} />
+            </Group>
+            <Divider />
+            <Group label={t("What-If", "ماذا لو")}>
+              <Btn label={t("Goal Seek", "البحث عن هدف")} glyph="◎" onClick={p.onWhatIf} />
+              <Btn label={t("Import CSV", "استيراد CSV")} glyph="⇩" onClick={p.onExternalData} />
             </Group>
           </>
         ) : null}
         {p.tab === 'review' ? (
           <>
-            <Group label="Comments">
-              <Btn label="Note" title="Cell note" onClick={p.onCellNote} />
+            <Group label={t("Comments", "تعليقات")}>
+              <Btn label={t("Note", "ملاحظة")} title={t("Cell note", "ملاحظة خلية")} onClick={p.onCellNote} />
+            </Group>
+            <Divider />
+            <Group label={t("Protect", "حماية")}>
+              <Btn label={t("Protect Sheet", "حماية الورقة")} glyph="⚿" onClick={p.onProtection} />
             </Group>
           </>
         ) : null}
         {p.tab === 'layout' ? (
           <>
-            <Group label="Dimensions">
-              <Btn label="AutoFit Col" onClick={p.onAutoFitColumn} />
-              <Btn label="Hide Row" onClick={p.onHideRow} />
-              <Btn label="Hide Col" onClick={p.onHideColumn} />
-              <Btn label="Unhide Rows" onClick={p.onUnhideRows} />
-              <Btn label="Unhide Cols" onClick={p.onUnhideColumns} />
+            <Group label={t("Dimensions", "الأبعاد")}>
+              <Btn label={t("AutoFit Col", "ملاءمة العمود")} onClick={p.onAutoFitColumn} />
+              <Btn label={t("Hide Row", "إخفاء صف")} onClick={p.onHideRow} />
+              <Btn label={t("Hide Col", "إخفاء عمود")} onClick={p.onHideColumn} />
+              <Btn label={t("Unhide Rows", "إظهار الصفوف")} onClick={p.onUnhideRows} />
+              <Btn label={t("Unhide Cols", "إظهار الأعمدة")} onClick={p.onUnhideColumns} />
             </Group>
             <Divider />
-            <Group label="Freeze Panes">
-              <Btn label="Top Row" onClick={p.onFreezeTopRow} />
-              <Btn label="First Col" onClick={p.onFreezeFirstColumn} />
-              <Btn label="Both" onClick={p.onFreezePanes} />
+            <Group label={t("Freeze Panes", "تجميد الأجزاء")}>
+              <Btn label={t("Top Row", "الصف العلوي")} onClick={p.onFreezeTopRow} />
+              <Btn label={t("First Col", "العمود الأول")} onClick={p.onFreezeFirstColumn} />
+              <Btn label={t("Both", "كلاهما")} onClick={p.onFreezePanes} />
             </Group>
             <Divider />
-            <Group label="Cells">
-              <Btn label="Merge" onClick={p.onMerge} />
-              <Btn label="Unmerge" onClick={p.onUnmerge} />
-              <Btn label="Borders" onClick={p.onBorder} />
+            <Group label={t("Cells", "خلايا")}>
+              <Btn label={t("Merge", "دمج")} onClick={p.onMerge} />
+              <Btn label={t("Unmerge", "إلغاء الدمج")} onClick={p.onUnmerge} />
+              <Btn label={t("Borders", "حدود")} onClick={p.onBorder} />
             </Group>
           </>
         ) : null}
         {p.tab === 'view' ? (
           <>
-            <Group label="Show">
-              <Btn label="Gridlines" onClick={p.onGridlines} active={p.gridlines} />
+            <Group label={t("Show", "إظهار")}>
+              <Btn label={t("Gridlines", "خطوط الشبكة")} onClick={p.onGridlines} active={p.gridlines} />
+              <Btn label={t("Print Preview", "معاينة الطباعة")} glyph="⎙" onClick={p.onPrintPreview} />
             </Group>
             <Divider />
-            <Group label="History">
-              <Btn label="Undo" onClick={p.onUndo} disabled={!p.canUndo} />
-              <Btn label="Redo" onClick={p.onRedo} disabled={!p.canRedo} />
+            <Group label={t("History", "السجل")}>
+              <Btn label={t("Undo", "تراجع")} onClick={p.onUndo} disabled={!p.canUndo} />
+              <Btn label={t("Redo", "إعادة")} onClick={p.onRedo} disabled={!p.canRedo} />
             </Group>
           </>
         ) : null}

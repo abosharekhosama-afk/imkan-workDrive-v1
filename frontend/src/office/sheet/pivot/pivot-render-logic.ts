@@ -51,6 +51,6 @@ export function refreshPivotToSheet(workbook: Workbook, pivotId: string): Workbo
   });
   const totalRow = start.row + result.rows.length + 1;
   sheet.cells[cellKey(totalRow, start.col)] = { value: 'Grand Total', format: { bold: true } };
-  sheet.cells[cellKey(totalRow, start.col + 1)] = { value: result.grandTotal, format: { bold: true } };
+  sheet.cells[cellKey(totalRow, start.col + Math.max(1, result.headers.length - 1))] = { value: result.grandTotal, format: { bold: true } };
   return n;
 }

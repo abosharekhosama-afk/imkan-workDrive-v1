@@ -7,7 +7,7 @@ import type { WriterDocument } from './model.ts';
 function base(): WriterDocument {
   return {
     schema: 7, type: 'WRITER', title: 'R', language: 'en',
-    blocks: [{ id: 'b1', type: 'paragraph', align: 'start', runs: [{ text: 'Original' }] }],
+    blocks: [{ id: 'b1', type: 'paragraph', align: 'start', runs: [{ text: 'Original' }] }, { id: 'b2', type: 'paragraph', align: 'start', runs: [{ text: 'Other' }] }],
     review: { comments: [], changes: [], snapshots: [], trackChanges: true },
     citations: [], citationSources: [], bookmarks: [], footnotes: [], endnotes: [], crossReferences: [], indexEntries: [], sections: [],
     page: { widthMm: 210, heightMm: 297, marginTopMm: 20, marginRightMm: 20, marginBottomMm: 20, marginLeftMm: 20 },
@@ -22,7 +22,7 @@ test('changeKindFromRuns classifies insert/delete/format', () => {
 
 test('pendingChanges and navigation wrap', () => {
   let d = recordChange(base(), 'b1', [{ text: 'Original' }], [{ text: 'A' }], 'insert');
-  d = recordChange(d, 'b1', [{ text: 'A' }], [{ text: 'B' }], 'insert');
+  d = recordChange(d, 'b2', [{ text: 'Other' }], [{ text: 'B' }], 'insert');
   const pending = pendingChanges(d);
   assert.equal(pending.length, 2);
   const first = nextPendingChange(d);

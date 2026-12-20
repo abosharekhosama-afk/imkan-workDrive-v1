@@ -59,7 +59,7 @@ function splitParagraph(
   if (index < 0) return next;
   const source = next.blocks[index];
   const left = { ...source, id: source.id, runs: leftRuns.length ? leftRuns : [{ text: '' }] };
-  const right = { ...source, id: newId(), runs: rightRuns.length ? rightRuns : [{ text: '' }] };
+  const right = { ...source, id: newId(), listRestart: undefined, runs: rightRuns.length ? rightRuns : [{ text: '' }] };
   next.blocks.splice(index, 1, left, right);
   return next;
 }
@@ -107,9 +107,15 @@ export function applyEnterAtBlock(
   if (isList && empty) {
     const next = cloneDoc(doc);
     const target = next.blocks.find((b) => b.id === blockId);
-    if (target) {
+    if (target && (target.listLevel ?? 0) > 0) {
+      // Enter on an empty sub-item outdents one level before exiting.
+      target.listLevel = (target.listLevel ?? 0) - 1;
+      target.listRestart = undefined;
+    } else if (target) {
       target.type = 'paragraph';
       target.ordered = undefined;
+      target.listLevel = undefined;
+      target.listRestart = undefined;
     }
     return { document: next, focusBlockId: blockId };
   }
@@ -136,6 +142,8 @@ export function applyEnterAtBlock(
     if (inserted) {
       inserted.type = 'list-item';
       inserted.ordered = Boolean(block.ordered);
+      inserted.listLevel = block.listLevel ?? 0;
+      inserted.listRestart = undefined;
       inserted.runs = [{ text: '' }];
     }
     return { document: next, focusBlockId: inserted?.id ?? null };
@@ -172,8 +180,15 @@ export function applyBackspaceAtBlockStart(
   if (block.type === 'list-item') {
     const next = cloneDoc(doc);
     const target = next.blocks[index];
-    target.type = 'paragraph';
-    target.ordered = undefined;
+    if ((target.listLevel ?? 0) > 0) {
+      target.listLevel = (target.listLevel ?? 0) - 1;
+      target.listRestart = undefined;
+    } else {
+      target.type = 'paragraph';
+      target.ordered = undefined;
+      target.listLevel = undefined;
+      target.listRestart = undefined;
+    }
     return { document: next, focusBlockId: blockId, caretOffset: 0 };
   }
 

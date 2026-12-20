@@ -1,0 +1,444 @@
+/* IMKAN Office — Zoho-model editor shell (Writer / Sheet / Show).
+   Coloured product title bar, text menu bar, one dense toolbar row,
+   canvas + inspector + icon rail, thin status bar. Flat colours only.
+   Dark mode follows the app theme: html[data-theme="dark"] + --wd-* tokens. */
+
+.wz-shell {
+  --wz-accent: #2c66dd;
+  --wz-accent-dark: #1d4fae;
+  --wz-surface: var(--wd-bg, #ffffff);
+  --wz-canvas: #eceff3;
+  --wz-text: var(--wd-text, #212121);
+  --wz-muted: var(--wd-text-muted, #5f6b7a);
+  --wz-line: var(--wd-line, #e3e6ea);
+  --wz-hover: var(--wd-hover, #f3f5f7);
+  --wz-menu-hover: var(--wd-menu-hover, #eef3fd);
+  --wz-menu-shadow: var(--wd-menu-shadow, 0 8px 24px rgba(15, 23, 42, 0.16));
+  --wz-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 100vw;
+  overflow: hidden;
+  background: var(--wz-canvas);
+  color: var(--wz-text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.wz-shell[data-app="sheet"] { --wz-accent: #15803d; --wz-accent-dark: #14703d; }
+.wz-shell[data-app="show"] { --wz-accent: #c2410c; --wz-accent-dark: #b23e1c; }
+html[data-theme="dark"] .wz-shell {
+  --wz-canvas: #141414;
+  --wz-line: var(--wd-line, #2f2f2f);
+  --wz-menu-shadow: var(--wd-menu-shadow, 0 12px 40px rgba(0, 0, 0, 0.55));
+}
+.wz-shell *, .wz-shell *::before, .wz-shell *::after { box-sizing: border-box; }
+.wz-shell button { font: inherit; color: inherit; }
+.wz-shell :focus-visible { outline: 2px solid var(--wz-accent); outline-offset: -2px; }
+.wz-titlebar :focus-visible { outline-color: #ffffff; }
+
+/* ── Product title bar (~40px) ─────────────────────────────────────────── */
+.wz-titlebar {
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--wz-accent);
+  color: #ffffff;
+  min-width: 0;
+}
+.wz-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--wz-radius);
+  color: #ffffff;
+  text-decoration: none;
+}
+.wz-back:hover { background: rgba(255, 255, 255, 0.18); }
+.wz-back svg { width: 16px; height: 16px; }
+[dir="rtl"] .wz-back svg { transform: scaleX(-1); }
+.wz-appmark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wz-glyph {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: #ffffff;
+  color: var(--wz-accent-dark);
+  font-size: 13px;
+  font-weight: 800;
+  /* IMKAN diagonal cut */
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+}
+.wz-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.35);
+}
+.wz-save {
+  flex: none;
+  font-size: 12px;
+  color: #ffffff;
+  white-space: nowrap;
+}
+.wz-presence { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.wz-mode {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.wz-mode button {
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font-size: 12px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wz-mode button[aria-pressed="true"] {
+  background: #ffffff;
+  color: var(--wz-accent-dark);
+  font-weight: 600;
+}
+.wz-share {
+  flex: none;
+  border: 0;
+  background: #ffffff;
+  color: var(--wz-accent-dark);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wz-share:hover { background: rgba(255, 255, 255, 0.88); }
+
+/* ── Text menu bar (~32px) ─────────────────────────────────────────────── */
+.wz-menubar {
+  flex: 0 0 32px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 6px;
+  background: var(--wz-surface);
+  border-bottom: 1px solid var(--wz-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.wz-menubar::-webkit-scrollbar { display: none; }
+.wz-menu { flex: none; display: flex; }
+.wz-menu-btn {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wz-menu-btn:hover, .wz-menu-btn[aria-expanded="true"] { background: var(--wz-hover); }
+.wz-dropdown {
+  position: fixed;
+  z-index: 220;
+  width: min(240px, calc(100vw - 16px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--wz-surface);
+  color: var(--wz-text);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  box-shadow: var(--wz-menu-shadow);
+}
+.wz-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  text-align: start;
+  padding: 6px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wz-menu-item:hover:not(:disabled), .wz-menu-item:focus-visible { background: var(--wz-menu-hover); }
+.wz-menu-item:disabled { color: var(--wz-muted); opacity: 0.55; cursor: default; }
+.wz-menu-item-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.wz-menu-shortcut { flex: none; font-size: 12px; color: var(--wz-muted); }
+.wz-menu-sep { height: 1px; margin: 4px 0; background: var(--wz-line); }
+
+/* ── One dense toolbar row (~36px) ─────────────────────────────────────── */
+.wz-toolbar {
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  background: var(--wz-surface);
+  border-bottom: 1px solid var(--wz-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.wz-toolbar::-webkit-scrollbar { display: none; }
+/* Helpers for toolbar children supplied by each editor. */
+.wz-tool-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--wz-radius);
+  background: transparent;
+  font-size: 13px;
+  cursor: pointer;
+}
+.wz-tool-btn:hover:not(:disabled) { background: var(--wz-hover); }
+.wz-tool-btn.is-active, .wz-tool-btn[aria-pressed="true"] {
+  background: var(--wz-menu-hover);
+  color: var(--wz-accent-dark);
+}
+html[data-theme="dark"] .wz-tool-btn.is-active,
+html[data-theme="dark"] .wz-tool-btn[aria-pressed="true"] { color: var(--wz-text); }
+.wz-tool-btn:disabled { opacity: 0.45; cursor: default; }
+.wz-tool-btn svg { width: 16px; height: 16px; flex: none; }
+.wz-toolbar-sep { flex: none; width: 1px; height: 20px; margin: 0 5px; background: var(--wz-line); }
+.wz-toolbar select, .wz-toolbar input {
+  flex: none;
+  height: 26px;
+  font-size: 12px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: var(--wz-radius);
+  padding: 0 4px;
+}
+
+/* ── Body: canvas + inspector + rail ───────────────────────────────────── */
+.wz-body { flex: 1 1 auto; display: flex; min-height: 0; min-width: 0; position: relative; }
+.wz-canvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--wz-canvas);
+  position: relative;
+}
+.wz-inspector {
+  flex: 0 0 300px;
+  width: 300px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--wz-surface);
+  border-inline-start: 1px solid var(--wz-line);
+  font-size: 13px;
+}
+.wz-rail {
+  flex: 0 0 34px;
+  width: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 0;
+  background: var(--wz-surface);
+  border-inline-start: 1px solid var(--wz-line);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.wz-rail::-webkit-scrollbar { display: none; }
+.wz-rail-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--wz-radius);
+  background: transparent;
+  color: var(--wz-muted);
+  cursor: pointer;
+}
+.wz-rail-btn:hover { background: var(--wz-hover); color: var(--wz-text); }
+.wz-rail-btn.is-active {
+  background: var(--wz-menu-hover);
+  color: var(--wz-accent-dark);
+  box-shadow: inset 2px 0 0 var(--wz-accent);
+}
+[dir="rtl"] .wz-rail-btn.is-active { box-shadow: inset -2px 0 0 var(--wz-accent); }
+html[data-theme="dark"] .wz-rail-btn.is-active { color: var(--wz-text); }
+.wz-rail-btn svg { width: 17px; height: 17px; }
+
+/* ── Status bar (~26px) ────────────────────────────────────────────────── */
+.wz-statusbar {
+  flex: 0 0 26px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px;
+  background: var(--wz-surface);
+  border-top: 1px solid var(--wz-line);
+  color: var(--wz-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wz-status-left, .wz-status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wz-status-right { margin-inline-start: auto; }
+
+/* ── Phone ─────────────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  /* Leave room for the fixed mobile bottom toolbar (OfficeMobile). */
+  .wz-shell { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  /* Show adds a slide thumbnail strip above its bottom toolbar. */
+  .wz-shell[data-app="show"] { padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px)); }
+  .wz-appname, .wz-save { display: none; }
+  .wz-title { border-inline-start: 0; padding-inline-start: 0; }
+  .wz-titlebar { flex-basis: auto; min-height: 48px; padding: 4px 8px; }
+  .wz-back { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .wz-mode button { padding: 3px 9px; min-height: 40px; }
+  .wz-share { padding: 5px 12px; min-height: 40px; }
+  .wz-menubar { flex-basis: auto; min-height: 44px; }
+  .wz-menu-btn { min-height: 44px; padding: 0 12px; }
+  .wz-menu-item { min-height: 44px; padding: 10px 14px; }
+  .wz-toolbar { flex-basis: auto; min-height: 48px; padding: 4px 8px; }
+  .wz-tool-btn { min-width: 40px; min-height: 40px; height: 40px; }
+  .wz-toolbar select, .wz-toolbar input { height: 40px; min-height: 40px; font-size: 13px; }
+  .wz-rail { flex-basis: 48px; width: 48px; }
+  .wz-rail-btn { width: 44px; height: 44px; min-width: 40px; min-height: 40px; }
+  .wz-statusbar { flex-basis: auto; min-height: 40px; gap: 8px; padding: 0 8px; }
+  .wz-statusbar button { min-height: 40px; min-width: 40px; }
+  /* Inspector becomes a bottom sheet above the mobile toolbar. */
+  .wz-inspector {
+    position: fixed;
+    inset-inline: 0;
+    top: auto;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    z-index: 180;
+    flex: none;
+    width: auto;
+    max-height: 62dvh;
+    border-inline-start: 0;
+    border-top: 1px solid var(--wz-line);
+    border-radius: 14px 14px 0 0;
+    box-shadow: var(--wz-menu-shadow);
+  }
+  .wz-shell.wz-has-rail .wz-inspector { inset-inline-end: 0; }
+  .wz-inspector > * { max-width: none !important; }
+  .wz-shell .wz-inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 8px 12px 4px;
+    background: var(--wz-surface);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .wz-inspector-head::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--wz-line);
+  }
+  [dir="rtl"] .wz-inspector-head::before { transform: translateX(50%); }
+  .wz-inspector-close {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border: 1px solid var(--wz-line);
+    border-radius: 8px;
+    background: var(--wz-surface);
+    color: var(--wz-text);
+    font-size: 18px;
+    cursor: pointer;
+  }
+}
+
+/* ── Skip links (visible on keyboard focus only) ───────────────────────── */
+.wz-skip-link {
+  position: fixed;
+  top: -48px;
+  inset-inline-start: 8px;
+  z-index: 400;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--wz-surface);
+  color: var(--wz-text);
+  border: 2px solid var(--wz-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.wz-skip-link:focus-visible { top: 8px; outline: 2px solid var(--wz-accent); outline-offset: 2px; }
+.wz-canvas:focus-visible, .wz-menubar:focus-visible { outline: 2px solid var(--wz-accent); outline-offset: -2px; }
+
+/* Inspector sheet header: phone only (desktop panels carry their own). */
+.wz-inspector-head { display: none; }
+
+/* ── Reduced motion ────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .wz-shell *, .wz-shell *::before, .wz-shell *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .wz-shell { height: auto; overflow: visible; background: #ffffff; }
+  .wz-titlebar, .wz-menubar, .wz-toolbar, .wz-rail, .wz-inspector, .wz-statusbar, .wz-skip-link { display: none !important; }
+  .wz-canvas { overflow: visible; background: #ffffff; }
+}

@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { getFileDetails } from "@/lib/api/files";
 import { officeEditorPath, resolveOfficeEditor } from "@/lib/office-file-routing";
 
-/** Legacy editor entry — always routes to Univer. */
+/** Legacy editor entry — routes to the IMKAN Writer/Sheet/Show editor. */
 export default function LegacyEditorRedirect() {
   const params = useParams<{ fileId: string }>();
   const router = useRouter();
@@ -18,7 +18,7 @@ export default function LegacyEditorRedirect() {
         let href = officeEditorPath(params.fileId, file.name || "", file.mimeType);
         if (!href) {
           const kind = resolveOfficeEditor(file.name || "", file.mimeType) ?? "writer";
-          href = `/office/univer/${encodeURIComponent(params.fileId)}?kind=${kind}`;
+          href = `/office/${kind}/${encodeURIComponent(params.fileId)}`;
         }
         if (templateId) {
           href += `${href.includes("?") ? "&" : "?"}templateId=${encodeURIComponent(templateId)}`;
@@ -30,7 +30,7 @@ export default function LegacyEditorRedirect() {
 
   return (
     <div className="flex h-screen items-center justify-center bg-slate-100 text-sm text-slate-500">
-      Opening Univer editor…
+      Opening IMKAN Office…
     </div>
   );
 }

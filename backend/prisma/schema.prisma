@@ -393,6 +393,7 @@ model Organization {
   backupObjects        BackupObject[]
   backupRestoreJobs    BackupRestoreJob[]
   backupPurgeRequests  BackupPurgeRequest[]
+  officeSignatureRequests OfficeSignatureRequest[]
 
   @@map("organizations")
 }
@@ -474,6 +475,9 @@ model User {
   officeSecurityPolicyUpdates OfficeSecurityPolicy[] @relation("OfficeSecurityPolicyUpdater")
   officeBackgroundJobs OfficeBackgroundJob[]
   officeDocumentVersionsCreated OfficeDocumentVersion[] @relation("OfficeDocumentVersionCreator")
+  officeSignatureRequestsCreated OfficeSignatureRequest[] @relation("OfficeSignatureRequester")
+  officeSignatureSignerRows OfficeSignatureSigner[] @relation("OfficeSignatureSignerUser")
+  officeSignatureEvents OfficeSignatureEvent[] @relation("OfficeSignatureEventActor")
 
 
   @@unique([email])
@@ -627,6 +631,8 @@ model File {
   shares         FileShare[]
   malwareScans   MalwareScan[]
   officeDocument OfficeDocument?
+  officeSignatureRequests OfficeSignatureRequest[] @relation("OfficeSignatureFile")
+  officeSignedCopies OfficeSignatureRequest[] @relation("OfficeSignatureSignedCopy")
   officeDocumentVersions OfficeDocumentVersion[] @relation("OfficeDocumentVersionFile")
   officeSessions OfficeSession[]
   officePresences OfficePresence[]
@@ -742,6 +748,7 @@ model OfficeDocument {
   operations   OfficeOperation[]
   versions     OfficeDocumentVersion[]
   policy       OfficeDocumentPolicy?
+  signatureRequests OfficeSignatureRequest[]
 
   @@index([orgId, type])
   @@index([orgId, updatedAt])
@@ -2998,4 +3005,87 @@ model IntegrationWebhookDelivery {
   @@unique([webhookId, eventId])
   @@index([status, nextAttemptAt])
   @@map("integration_webhook_deliveries")
+}
+
+// Internal e-signature (not a certified CA / qualified signature): ordered
+// signers, drawn/typed signature captured in-editor, document content hash
+// pinned at request and at each signing, full audit trail.
+enum OfficeSignatureRequestStatus { PENDING COMPLETED DECLINED CANCELLED EXPIRED }
+enum OfficeSignatureSignerStatus { WAITING PENDING SIGNED DECLINED SKIPPED }
+enum OfficeSignatureMethod { DRAWN TYPED }
+
+model OfficeSignatureRequest {
+  id               String   @id @default(uuid()) @db.Char(36)
+  orgId            String   @map("org_id") @db.Char(36)
+  fileId           String   @map("file_id") @db.Char(36)
+  documentId       String   @map("document_id") @db.Char(36)
+  requestedById    String   @map("requested_by_id") @db.Char(36)
+  title            String   @db.VarChar(255)
+  message          String?  @db.VarChar(2000)
+  placementLabel   String?  @map("placement_label") @db.VarChar(255)
+  status           OfficeSignatureRequestStatus @default(PENDING)
+  documentHash     String   @map("document_hash") @db.Char(64)
+  signedCopyFileId String?  @map("signed_copy_file_id") @db.Char(36)
+  expiresAt        DateTime? @map("expires_at")
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  file         File @relation("OfficeSignatureFile", fields: [fileId], references: [id], onDelete: Cascade)
+  signedCopy   File? @relation("OfficeSignatureSignedCopy", fields: [signedCopyFileId], references: [id], onDelete: SetNull)
+  document     OfficeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  requestedBy  User @relation("OfficeSignatureRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  signers      OfficeSignatureSigner[]
+  events       OfficeSignatureEvent[]
+
+  @@index([orgId, fileId, status])
+  @@index([orgId, requestedById, createdAt])
+  @@map("office_signature_requests")
+}
+
+model OfficeSignatureSigner {
+  id            String   @id @default(uuid()) @db.Char(36)
+  requestId     String   @map("request_id") @db.Char(36)
+  userId        String   @map("user_id") @db.Char(36)
+  position      Int
+  status        OfficeSignatureSignerStatus @default(WAITING)
+  method        OfficeSignatureMethod?
+  typedName     String?  @map("typed_name") @db.VarChar(255)
+  typedStyle    String?  @map("typed_style") @db.VarChar(64)
+  signatureImage String? @map("signature_image") @db.MediumText
+  blockId       String?  @map("block_id") @db.VarChar(100)
+  consentAt     DateTime? @map("consent_at")
+  signedAt      DateTime? @map("signed_at")
+  declinedAt    DateTime? @map("declined_at")
+  declineReason String?  @map("decline_reason") @db.VarChar(1000)
+  documentHashBefore String? @map("document_hash_before") @db.Char(64)
+  documentHashAfter  String? @map("document_hash_after") @db.Char(64)
+  versionId     String?  @map("version_id") @db.Char(36)
+  remindedAt    DateTime? @map("reminded_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  request OfficeSignatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user    User @relation("OfficeSignatureSignerUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, position])
+  @@unique([requestId, userId])
+  @@index([userId, status])
+  @@map("office_signature_signers")
+}
+
+model OfficeSignatureEvent {
+  id         String   @id @default(uuid()) @db.Char(36)
+  requestId  String   @map("request_id") @db.Char(36)
+  actorId    String?  @map("actor_id") @db.Char(36)
+  action     String   @db.VarChar(64)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  request OfficeSignatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User? @relation("OfficeSignatureEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+  @@map("office_signature_events")
 }

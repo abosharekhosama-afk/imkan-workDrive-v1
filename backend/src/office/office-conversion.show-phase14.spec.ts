@@ -27,12 +27,11 @@ describe('Show Phase 14 - PPTX semantic round-trip certification', () => {
     expect(r.roundTrip.certification).toBe('synthetic-native');
   });
 
-  it('identifies speaker notes as an explicit known loss rather than silently passing', async () => {
+  it('preserves speaker notes through the PPTX round trip (Phase 1 notes export)', async () => {
     const s=service();
     const source={title:'Notes',aspectRatio:'16:9',slides:[{id:'s1',notes:'Presenter note',elements:[{id:'t',type:'text',x:1,y:1,width:40,height:20,text:'Slide'}]}]};
     const r:any=await s.roundTrip('SHOW' as any,source,'pptx');
-    expect(r.roundTrip.comparisons.some((x:any)=>x.path==='slides[0].notes'&&x.status==='loss')).toBe(true);
-    expect(r.roundTrip.lossCount).toBeGreaterThan(0);
+    expect(r.roundTrip.comparisons.some((x:any)=>x.path==='slides[0].notes'&&x.status==='loss')).toBe(false);
   });
 
   it('maps basic PPTX transition OOXML back to Show transition metadata', async () => {
@@ -40,7 +39,8 @@ describe('Show Phase 14 - PPTX semantic round-trip certification', () => {
     const source={title:'Transition',aspectRatio:'16:9',slides:[{id:'s1',transition:{type:'push',duration:900},elements:[{id:'t',type:'text',x:1,y:1,width:40,height:20,text:'Slide'}]}]};
     const exported=await s.export('SHOW' as any,source,'pptx');
     const imported:any=await s.import(exported.buffer,exported.filename);
-    expect(imported.content.slides[0].transition).toBe('push');
+    // Frontend transition model is none/fade/slide/zoom/wipe/flip; PPTX push maps to slide.
+    expect(imported.content.slides[0].transition).toBe('slide');
     expect(imported.content.slides[0].transitionDuration).toBe(900);
   });
 });

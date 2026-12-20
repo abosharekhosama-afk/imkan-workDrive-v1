@@ -4,8 +4,8 @@ export function sectionColumnStyle(section?: Pick<WriterSection, 'columns'|'colu
   const columns = Math.max(1, Math.min(4, section?.columns ?? 1));
   const gap = Math.max(4, Math.min(40, section?.columnGapMm ?? 8));
   return columns > 1
-    ? { columnCount: columns, columnGap: `${gap}mm`, columnFill: 'auto' as const }
-    : { columnCount: 1, columnGap: `${gap}mm`, columnFill: 'auto' as const };
+    ? { columnCount: columns, columnGap: `${gap}mm`, columnFill: 'balance' as const }
+    : { columnCount: 1, columnGap: `${gap}mm`, columnFill: 'balance' as const };
 }
 
 export function imageWrapStyle(wrap?: string, direction: 'ltr'|'rtl' = 'ltr') {

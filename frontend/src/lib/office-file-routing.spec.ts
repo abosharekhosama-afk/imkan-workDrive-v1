@@ -18,4 +18,9 @@ test("routes native IMKAN Office files by their IMKAN mime type", () => {
 test("unsupported files do not expose an Office route", () => {
   assert.equal(officeEditorPath("a/b", "archive.zip"), null);
   assert.equal(officeEditorPath("id with space", "book.csv"), "/office/sheet/id%20with%20space");
+  assert.equal(officeEditorPath("f1", "report.docx"), "/office/writer/f1");
+  assert.equal(officeEditorPath("f2", "deck.pptx"), "/office/show/f2");
+  assert.equal(officeEditorPath("f3", "notes.txt"), "/office/writer/f3");
+  // Univer is disabled: the legacy engine argument is ignored.
+  assert.equal(officeEditorPath("f4", "book.xlsx", null, "univer"), "/office/sheet/f4");
 });

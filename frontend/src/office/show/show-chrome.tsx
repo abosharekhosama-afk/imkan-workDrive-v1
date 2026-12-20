@@ -144,7 +144,7 @@ export function ShowChrome(p: ShowChromeProps) {
         <div className="show-titlebar-start">
           <span className="show-logo" aria-hidden="true"><ShowIcons.logo /></span>
           <div className="show-title-stack">
-            <span className="show-app-name">PowerPoint</span>
+            <span className="show-app-name">IMKAN Show</span>
             <span className="show-doc-title">{p.title || 'Untitled presentation'}</span>
           </div>
         </div>
@@ -322,6 +322,8 @@ export function ShowStatusBar({
   saving,
   saved,
   lastSavedAt,
+  ar = false,
+  revision,
 }: {
   slideIndex: number;
   slideCount: number;
@@ -332,15 +334,19 @@ export function ShowStatusBar({
   saving?: boolean;
   saved?: boolean;
   lastSavedAt?: number | null;
+  ar?: boolean;
+  revision?: number;
 }) {
-  const saveLabel = saving ? 'Saving…' : saved ? (lastSavedAt ? `Saved ${new Date(lastSavedAt).toLocaleTimeString()}` : 'Saved') : 'Unsaved changes';
+  const saveLabel = saving ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : saved ? (lastSavedAt ? `${ar ? 'تم الحفظ' : 'Saved'} ${new Date(lastSavedAt).toLocaleTimeString()}` : (ar ? 'تم الحفظ' : 'Saved')) : (ar ? 'تغييرات غير محفوظة' : 'Unsaved changes');
   return (
-    <footer className="show-status">
-      <span>Slide {slideIndex} of {slideCount}</span>
+    <footer className="show-status" dir={ar ? 'rtl' : 'ltr'}>
+      <span className="imkan-office-statusbar-app">IMKAN Show</span>
+      <span>{ar ? `الشريحة ${slideIndex} من ${slideCount}` : `Slide ${slideIndex} of ${slideCount}`}</span>
+      {revision !== undefined && <><span className="show-status-sep" /><span>{ar ? 'المراجعة' : 'Revision'} {revision}</span></>}
       <span className="show-status-sep" />
       <span className={`show-save-status ${saving?'is-saving':saved?'is-saved':'is-dirty'}`}>{saveLabel}</span>
       <span className="show-status-sep" />
-      <button type="button" className="show-status-btn" aria-pressed={notesOpen} onClick={onToggleNotes}>Notes</button>
+      <button type="button" className="show-status-btn" aria-pressed={notesOpen} onClick={onToggleNotes}>{ar ? 'الملاحظات' : 'Notes'}</button>
       <span className="show-status-spacer" />
       <button type="button" className="show-status-icon" aria-label="Zoom out" onClick={() => onZoom(Math.max(0.5, +(zoom - 0.1).toFixed(2)))}><ShowIcons.zoomOut size={14} /></button>
       <input

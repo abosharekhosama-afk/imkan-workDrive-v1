@@ -80,13 +80,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  async redirects() {
-    return [
-      { source: "/office/writer/:fileId", destination: "/office/univer/:fileId?kind=writer", permanent: false },
-      { source: "/office/sheet/:fileId", destination: "/office/univer/:fileId?kind=sheet", permanent: false },
-      { source: "/office/show/:fileId", destination: "/office/univer/:fileId?kind=show", permanent: false },
-    ];
-  },
+  // No editor redirects: IMKAN Writer/Sheet/Show are the only editors.
+  // Univer is disabled by owner decision (2026-12-20) — its code and the
+  // transpilePackages entries above are retained, but nothing routes to it;
+  // legacy /office/univer URLs are handled by that route's redirect stub.
 };
 
 export default nextConfig;

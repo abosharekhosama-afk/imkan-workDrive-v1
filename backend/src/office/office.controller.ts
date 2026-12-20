@@ -16,18 +16,18 @@ export class OfficeController {
   capabilities() { return this.office.getCapabilities(); }
 
   @Post('conversion/diagnostics')
-  async conversionDiagnostics(@Body() body: { type: 'WRITER'|'SHEET'|'SHOW'; content: unknown; format: 'docx'|'xlsx'|'pptx' }) {
+  async conversionDiagnostics(@Body() body: { type: 'WRITER'|'SHEET'|'SHOW'; content: unknown; format: 'docx'|'xlsx'|'pptx'|'odt'|'ods'|'odp' }) {
     return this.conversion.diagnose(body.type, body.content, body.format);
   }
 
   @Post('files/:fileId/conversion-roundtrip')
-  async fileConversionRoundTrip(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx'|'xlsx'|'pptx' }) {
+  async fileConversionRoundTrip(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx'|'xlsx'|'pptx'|'odt'|'ods'|'odp' }) {
     const state = await this.office.open(user, fileId);
     return this.conversion.roundTrip(state.type, state.content, body.format);
   }
 
   @Get('files/:fileId/conversion-diagnostics')
-  async fileConversionDiagnostics(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Query('format') format: 'docx'|'xlsx'|'pptx') {
+  async fileConversionDiagnostics(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Query('format') format: 'docx'|'xlsx'|'pptx'|'odt'|'ods'|'odp'|'csv'|'txt') {
     const state = await this.office.open(user, fileId);
     return this.conversion.diagnose(state.type, state.content, format);
   }
@@ -47,7 +47,7 @@ export class OfficeController {
   }
 
   @Post('files/:fileId/export')
-  async exportFile(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx' | 'xlsx' | 'pptx' }) {
+  async exportFile(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'txt' | 'odt' | 'ods' | 'odp' | 'pdf' }) {
     return this.office.exportFile(user, fileId, body.format);
   }
 
@@ -56,6 +56,27 @@ export class OfficeController {
 
   @Get('files/:fileId/approval')
   approvalStatus(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string) { return this.office.getApprovalStatus(user, fileId); }
+
+  @Post('files/:fileId/approval/decide')
+  decideApproval(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { taskId: string; transitionId: string; comment?: string; fieldValues?: Record<string, unknown> }) { return this.office.decideApproval(user, fileId, body); }
+
+  @Post('files/:fileId/signatures')
+  createSignature(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { signerIds: string[]; title?: string; message?: string; placementLabel?: string; expiresAt?: string }) { return this.office.createSignatureRequest(user, fileId, body); }
+
+  @Get('files/:fileId/signatures')
+  listSignatures(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string) { return this.office.listSignatureRequests(user, fileId); }
+
+  @Post('files/:fileId/signatures/:requestId/sign')
+  signSignature(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('requestId') requestId: string, @Body() body: unknown) { return this.office.signSignatureRequest(user, fileId, requestId, body); }
+
+  @Post('files/:fileId/signatures/:requestId/decline')
+  declineSignature(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('requestId') requestId: string, @Body() body: { reason?: string }) { return this.office.declineSignatureRequest(user, fileId, requestId, body || {}); }
+
+  @Post('files/:fileId/signatures/:requestId/cancel')
+  cancelSignature(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('requestId') requestId: string) { return this.office.cancelSignatureRequest(user, fileId, requestId); }
+
+  @Post('files/:fileId/signatures/:requestId/remind')
+  remindSignature(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('requestId') requestId: string) { return this.office.remindSignatureRequest(user, fileId, requestId); }
 
   @Get('files/:fileId/workdrive-context')
   workDriveContext(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string) { return this.office.getWorkDriveContext(user, fileId); }
@@ -114,6 +135,12 @@ export class OfficeController {
 
   @Get('files/:fileId/versions')
   listVersions(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string) { return this.office.listVersions(user, fileId); }
+
+  @Get('files/:fileId/versions/:versionId')
+  versionContent(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('versionId') versionId: string) { return this.office.getVersionContent(user, fileId, versionId); }
+
+  @Post('files/:fileId/mentions')
+  notifyMentions(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { text?: string; context?: string }) { return this.office.notifyMentions(user, fileId, body || {}); }
 
   @Post('files/:fileId/versions/:versionId/restore')
   restoreVersion(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Param('versionId') versionId: string, @Body() body: { expectedRevision?: number }) { return this.office.restoreVersion(user, fileId, versionId, body?.expectedRevision); }

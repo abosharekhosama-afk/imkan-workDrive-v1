@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { imageWrapStyle, sectionColumnStyle, tableBreakStyle } from './layout-rendering.ts';
 
 test('section columns are clamped and use physical gap', () => {
-  assert.deepEqual(sectionColumnStyle({columns: 3, columnGapMm: 14}), {columnCount:3,columnGap:'14mm',columnFill:'auto'});
+  assert.deepEqual(sectionColumnStyle({columns: 3, columnGapMm: 14}), {columnCount:3,columnGap:'14mm',columnFill:'balance'});
   assert.equal(sectionColumnStyle({columns: 99, columnGapMm: 999}).columnCount, 4);
   assert.equal(sectionColumnStyle({columns: 0, columnGapMm: 0}).columnGap, '4mm');
 });

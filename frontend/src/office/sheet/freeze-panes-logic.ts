@@ -30,3 +30,12 @@ export function stickyLeftForCol(col: number, sheet: Sheet, rowHeaderWidth = 48)
   for (let c = 0; c < col; c++) left += columnWidth(sheet, c);
   return left;
 }
+
+/** Freeze everything above/left of the selected cell (Zoho "Freeze at selection"). */
+export function freezeAtSelection(selectedKey: string): { rows: number; cols: number } | null {
+  const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(selectedKey.trim());
+  if (!m) return null;
+  let col = 0;
+  for (const ch of m[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64;
+  return { rows: Math.max(0, Number(m[2]) - 1), cols: Math.max(0, col - 1) };
+}

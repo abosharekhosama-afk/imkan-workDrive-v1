@@ -1,9 +1,9 @@
 export const SHOW_RIBBON_TABS = ['home', 'insert', 'design', 'transitions', 'animations', 'slideshow', 'review', 'view'] as const;
 export type ShowRibbonTabId = (typeof SHOW_RIBBON_TABS)[number];
 
-export const SHOW_TRANSITIONS = ['none', 'fade', 'slide'] as const;
-export const SHOW_ANIMATIONS = ['none', 'fade', 'zoom', 'slide-in'] as const;
-export const SHOW_INSERTS = ['text', 'shape', 'image', 'table', 'line', 'video', 'audio'] as const;
+export const SHOW_TRANSITIONS = ['none', 'fade', 'slide', 'zoom', 'wipe', 'flip'] as const;
+export const SHOW_ANIMATIONS = ['none', 'fade', 'zoom', 'slide-in', 'float', 'pulse', 'spin', 'bounce', 'swivel'] as const;
+export const SHOW_INSERTS = ['text', 'shape', 'image', 'table', 'line', 'video', 'audio', 'chart'] as const;
 
 export function showShortcut(event: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, typing: boolean) {
   const mod = event.ctrlKey || event.metaKey;

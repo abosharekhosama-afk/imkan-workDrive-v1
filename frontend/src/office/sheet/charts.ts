@@ -1,4 +1,4 @@
-import { Workbook, Sheet, SheetChart, cellKey, parseKey, formulaDisplay } from './model';
+import { cellKey, parseKey, formulaDisplay, type Sheet, type SheetChart, type Workbook } from './model.ts';
 
 export type { SheetChart };
 export type ChartType = SheetChart['type'];
@@ -32,12 +32,19 @@ export function rangeValues(sheet: Sheet, start: string, end: string, workbook: 
     rows.push(row);
   }
   if (!rows.length) return {labels:[],series:[],seriesNames:[],xValues:[]};
-  const hasHeader = rows.length > 1 && rows[0].length > 1 && rows[0].slice(1).some(v => String(v).trim() !== '');
+  const isNum=(v:any)=>String(v).trim()!==''&&Number.isFinite(Number(v));
+  // Header row: a text cell above numeric data in the same column (also for
+  // a single numeric column), or the classic labels+series header row.
+  const hasHeader = rows.length > 1 && rows[0].some((v,i)=>String(v).trim()!==''&&!isNum(v)&&rows.slice(1).some(r=>isNum(r[i])));
   const dataRows = hasHeader ? rows.slice(1) : rows;
-  const seriesCount = Math.max(1, (rows[0]?.length ?? 1)-1);
-  const seriesNames = hasHeader ? Array.from({length:seriesCount},(_,i)=>String(rows[0]?.[i+1] ?? `Series ${i+1}`)) : Array.from({length:seriesCount},(_,i)=>`Series ${i+1}`);
-  const labels = dataRows.map(row=>String(row[0] ?? ''));
-  const series = Array.from({length:seriesCount},(_,i)=>dataRows.map(row=>{const n=Number(row[i+1]);return Number.isFinite(n)?n:0;}));
+  const singleColumn = (rows[0]?.length ?? 1) === 1;
+  const seriesCount = singleColumn ? 1 : Math.max(1, (rows[0]?.length ?? 1)-1);
+  const seriesNames = Array.from({length:seriesCount},(_,i)=>{
+    const header = hasHeader ? String(rows[0]?.[singleColumn?0:i+1] ?? '') : '';
+    return header.trim()!=='' ? header : `Series ${i+1}`;
+  });
+  const labels = singleColumn ? dataRows.map((_,i)=>String(i+1)) : dataRows.map(row=>String(row[0] ?? ''));
+  const series = Array.from({length:seriesCount},(_,i)=>dataRows.map(row=>{const n=Number(row[singleColumn?0:i+1]);return Number.isFinite(n)?n:0;}));
   const xValues = dataRows.map(row=>Number(row[0])).map(v=>Number.isFinite(v)?v:0);
   return {labels,series,seriesNames,xValues};
 }
