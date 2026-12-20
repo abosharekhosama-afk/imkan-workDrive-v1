@@ -3018,9 +3018,26 @@ model IntegrationWebhookDelivery {
 // Internal e-signature (not a certified CA / qualified signature): ordered
 // signers, drawn/typed signature captured in-editor, document content hash
 // pinned at request and at each signing, full audit trail.
-enum OfficeSignatureRequestStatus { PENDING COMPLETED DECLINED CANCELLED EXPIRED }
-enum OfficeSignatureSignerStatus { WAITING PENDING SIGNED DECLINED SKIPPED }
-enum OfficeSignatureMethod { DRAWN TYPED }
+enum OfficeSignatureRequestStatus {
+  PENDING
+  COMPLETED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum OfficeSignatureSignerStatus {
+  WAITING
+  PENDING
+  SIGNED
+  DECLINED
+  SKIPPED
+}
+
+enum OfficeSignatureMethod {
+  DRAWN
+  TYPED
+}
 
 model OfficeSignatureRequest {
   id               String   @id @default(uuid()) @db.Char(36)
