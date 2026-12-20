@@ -61,8 +61,10 @@ export class FoldersController {
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortDir') sortDir?: string,
   ) {
-    return this.folders.listContents(user, undefined, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset });
+    return this.folders.listContents(user, undefined, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir });
   }
 
   @Get('tree')
@@ -88,8 +90,10 @@ export class FoldersController {
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortDir') sortDir?: string,
   ) {
-    const result = await this.folders.getById(user, id, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset });
+    const result = await this.folders.getById(user, id, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir });
     void this.recent
       .record(user, ResourceType.FOLDER, id, AccessAction.VIEW)
       .catch(() => undefined);

@@ -10,7 +10,9 @@ import { listDataTemplates, type DataTemplate } from "../../lib/api/metadata";
 import { readScope, useShell, type ScopeDetail } from "./shell-context";
 import { Icons } from "./icons";
 import { AccountMenu } from "./account-menu";
-import { NotificationPanel } from "./notification-panel";
+import { lazyPanel } from "../lazy-panel";
+
+const NotificationPanel = lazyPanel(() => import("./notification-panel").then((m) => ({ default: m.NotificationPanel })));
 import { OrgSwitcher } from "../org-switcher";
 import { resolveTopHeaderTitle } from "../../lib/page-title-logic";
 export function TopHeader({ adminMode = false }: { adminMode?: boolean }) {
@@ -46,6 +48,7 @@ export function TopHeader({ adminMode = false }: { adminMode?: boolean }) {
     const token = typeof window !== "undefined" ? localStorage.getItem("workdrive_access_token") : null;
     if (!token) return;
     let cancelled = false;
+    let lastNotesFetchAt = Date.now();
     listNotifications()
       .then((rows) => { if (!cancelled) setNotes(rows); })
       .catch(() => { if (!cancelled) setNotes([]); });
@@ -57,6 +60,11 @@ export function TopHeader({ adminMode = false }: { adminMode?: boolean }) {
     });
     // Fallback poll in case SSE is blocked by proxy / multi-instance deploy
     const refreshNotes = () => {
+      // SSE is the live path; the poll/focus fallback must not hammer the
+      // API from hidden tabs or on every window-focus flicker.
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastNotesFetchAt < 15_000) return;
+      lastNotesFetchAt = Date.now();
       listNotifications()
         .then((rows) => { if (!cancelled) setNotes(rows); })
         .catch(() => undefined);

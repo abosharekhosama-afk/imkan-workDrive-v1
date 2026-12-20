@@ -1,4 +1,6 @@
 import { apiRequest } from "./client";
+import { createTenantBootstrapCache } from "./bootstrap-cache-logic.ts";
+import { tenantCacheKeyFromToken } from "../files-list-cache-logic.ts";
 import type { FavoriteRecord } from "./favorites";
 import type { FolderRecord, FileRecord } from "./types";
 import type { QuotaOverview } from "./quota";
@@ -25,6 +27,8 @@ export type BootstrapRootContents = {
   files: FileRecord[];
   folderSizes?: Record<string, number> | null;
   folderUpdatedAt?: Record<string, string | null> | null;
+  has_more?: boolean;
+  next_cursor?: string | null;
 };
 
 export type WorkspaceBootstrap = {
@@ -48,8 +52,26 @@ type RawBootstrap = {
 };
 
 const CACHE_TTL_MS = 15_000;
-let cache: { payload: WorkspaceBootstrap; expiresAt: number } | null = null;
-let inflight: Promise<WorkspaceBootstrap> | null = null;
+
+/**
+ * Stable per-tenant cache key (JWT sub + org_id claims; see
+ * files-list-cache-logic). Stable across access-token rotation, so a
+ * refreshed session reuses the bootstrap/files caches instead of refetching
+ * everything — the repeat-visit regression where every return to /files
+ * paid the full bootstrap + listing waterfall again.
+ */
+export function currentTenantCacheKey(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const token = window.localStorage.getItem("workdrive_access_token");
+    if (token) return tenantCacheKeyFromToken(token);
+  } catch { /* private mode */ }
+  try {
+    const match = document.cookie.match(/(?:^| )workdrive_access_token=([^;]+)/);
+    if (match?.[1]) return tenantCacheKeyFromToken(decodeURIComponent(match[1]));
+  } catch { /* noop */ }
+  return null;
+}
 
 function normalize(raw: RawBootstrap): WorkspaceBootstrap {
   const tf = raw.teamFolders;
@@ -79,36 +101,23 @@ function normalize(raw: RawBootstrap): WorkspaceBootstrap {
   };
 }
 
+const bootstrapCache = createTenantBootstrapCache<WorkspaceBootstrap>({
+  ttlMs: CACHE_TTL_MS,
+  tenantKey: currentTenantCacheKey,
+  load: async () => normalize(await apiRequest<RawBootstrap>("/bootstrap")),
+});
+
 /** Fetch (or reuse in-flight) the workspace bootstrap payload. */
 export function getWorkspaceBootstrap(options?: { force?: boolean }): Promise<WorkspaceBootstrap> {
-  const force = options?.force === true;
-  const now = Date.now();
-  if (!force && cache && cache.expiresAt > now) {
-    return Promise.resolve(cache.payload);
-  }
-  if (!force && inflight) return inflight;
-
-  inflight = apiRequest<RawBootstrap>("/bootstrap")
-    .then((raw) => {
-      const payload = normalize(raw);
-      cache = { payload, expiresAt: Date.now() + CACHE_TTL_MS };
-      return payload;
-    })
-    .finally(() => {
-      inflight = null;
-    });
-
-  return inflight;
+  return bootstrapCache.get(options);
 }
 
 /** Invalidate cache after mutations that change root listing / favorites / etc. */
 export function invalidateWorkspaceBootstrap(): void {
-  cache = null;
+  bootstrapCache.invalidate();
 }
 
 /** Snapshot of the current cache without a network call (may be stale/null). */
 export function peekWorkspaceBootstrap(): WorkspaceBootstrap | null {
-  if (!cache) return null;
-  if (cache.expiresAt <= Date.now()) return null;
-  return cache.payload;
+  return bootstrapCache.peek();
 }

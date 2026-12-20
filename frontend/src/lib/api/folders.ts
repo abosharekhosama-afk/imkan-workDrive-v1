@@ -13,6 +13,10 @@ export type ContentFilters = {
   query?: string;
   dataTemplateId?: string;
   criteria?: Array<{ key: string; op: string; value: string; join: "AND" | "OR" }>;
+  limit?: number;
+  cursor?: string;
+  sortField?: string;
+  sortDir?: string;
 };
 function withFilters(path: string, filters?: ContentFilters) {
   if (!filters) return path;

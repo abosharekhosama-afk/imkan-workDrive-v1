@@ -9,9 +9,12 @@ import { clearSession, logout as apiLogout } from "../../lib/api/auth";
 import { AccountAvatar, rememberAccountProfile } from "../account-avatar";
 import { updateProfile } from "../../lib/api/settings";
 import { Icons } from "./icons";
-import { PreferencesModal } from "./preferences-modal";
-import { KeyboardShortcutsModal } from "./keyboard-shortcuts-modal";
-import { AccessibilityControlsModal } from "./accessibility-controls-modal";
+import { lazyPanel } from "../lazy-panel";
+
+// Settings/shortcuts/accessibility dialogs are on-demand only.
+const PreferencesModal = lazyPanel(() => import("./preferences-modal").then((m) => ({ default: m.PreferencesModal })));
+const KeyboardShortcutsModal = lazyPanel(() => import("./keyboard-shortcuts-modal").then((m) => ({ default: m.KeyboardShortcutsModal })));
+const AccessibilityControlsModal = lazyPanel(() => import("./accessibility-controls-modal").then((m) => ({ default: m.AccessibilityControlsModal })));
 
 type AccountInfo = {
   id: string;
@@ -181,9 +184,9 @@ export function AccountMenu({ name, avatarUrl, adminMode = false }: Props) {
         </>
       ) : null}
 
-      <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} />
-      <KeyboardShortcutsModal open={kbOpen} onClose={() => setKbOpen(false)} />
-      <AccessibilityControlsModal open={a11yOpen} onClose={() => setA11yOpen(false)} />
+      {prefsOpen ? <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} /> : null}
+      {kbOpen ? <KeyboardShortcutsModal open={kbOpen} onClose={() => setKbOpen(false)} /> : null}
+      {a11yOpen ? <AccessibilityControlsModal open={a11yOpen} onClose={() => setA11yOpen(false)} /> : null}
     </div>
   );
 }

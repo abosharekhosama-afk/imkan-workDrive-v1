@@ -3,7 +3,11 @@ import type { ReactNode } from "react";
 import { useLocale } from "./locale-provider";
 import { usePathname } from "next/navigation";
 import { ZohoWorkdriveLayout } from "./layout/zoho-workdrive-layout";
-import { GlobalPreviewHost } from "./global-preview-host";
+import { lazyPanel } from "./lazy-panel";
+
+// The preview host pulls in the full preview modal + all file viewers;
+// it only matters after the user opens a preview.
+const GlobalPreviewHost = lazyPanel(() => import("./global-preview-host").then((m) => ({ default: m.GlobalPreviewHost })));
 export function WorkdriveContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isAdminConsole = pathname === "/admin" || pathname.startsWith("/admin/");

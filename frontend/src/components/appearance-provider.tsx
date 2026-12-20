@@ -83,14 +83,27 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     // pages (and a sync throw here crashed the whole page into the error
     // boundary for anyone holding an old token).
     if (!token || isAccessTokenExpired(token)) { setReady(true); return; }
-    try {
-    getAppearancePreferences().then((remote) => {
+    // Local appearance is already applied pre-paint; the remote copy is a
+    // cross-device sync, so fetch it at idle instead of competing with the
+    // first data requests of the page.
+    const syncRemote = () => {
       if (!live) return;
-      setState({ themeMode: remote.themeMode, themeColor: remote.themeColor, fontFamily: remote.fontFamily, lighterSidebar: remote.lighterSidebar });
-      setReady(true);
-    }).catch(() => { if (live) setReady(true); });
-    } catch { setReady(true); }
-    return () => { live = false; };
+      try {
+        getAppearancePreferences().then((remote) => {
+          if (!live) return;
+          setState({ themeMode: remote.themeMode, themeColor: remote.themeColor, fontFamily: remote.fontFamily, lighterSidebar: remote.lighterSidebar });
+          setReady(true);
+        }).catch(() => { if (live) setReady(true); });
+      } catch { setReady(true); }
+    };
+    const idleId = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(syncRemote, { timeout: 2000 })
+      : window.setTimeout(syncRemote, 800);
+    return () => {
+      live = false;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId as number);
+      else window.clearTimeout(idleId as number);
+    };
   }, []);
 
   useEffect(() => {

@@ -25,7 +25,7 @@ export class BootstrapService {
   async load(user: AccessTokenPayload) {
     const settled = await Promise.allSettled([
       this.auth.me(user),
-      this.folders.listContents(user, undefined, {}),
+      this.folders.listContents(user, undefined, { limit: 30 }),
       this.favorites.list(user),
       this.quota.get(user),
       this.teamFolders.list(user),

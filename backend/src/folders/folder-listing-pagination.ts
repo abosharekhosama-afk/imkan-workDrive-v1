@@ -1,3 +1,6 @@
+/** Default page size when the caller sends no cursor/limit/offset. */
+export const DEFAULT_LISTING_LIMIT = 500;
+
 export type ListingPageQuery = {
   cursor?: string;
   limit?: string | number;
@@ -16,20 +19,17 @@ export function applyListingPage<
     })),
     ...files.map((value) => ({ kind: 'file' as const, id: value.id, value })),
   ];
-  if (query.cursor == null && query.limit == null && query.offset == null) {
-    return {
-      folders,
-      files,
-      next_cursor: null as string | null,
-      nextCursor: null as string | null,
-      has_more: false,
-    };
-  }
+  // No page query used to mean "return the entire folder, however large"
+  // (unbounded payload + render). It now means the first default page;
+  // the response shape is unchanged and has_more/next_cursor tell the
+  // caller there is more. Callers that need everything page with cursor.
   const limitRaw = Number(query.limit);
   const limit =
     Number.isFinite(limitRaw) && limitRaw > 0
       ? Math.min(500, Math.floor(limitRaw))
-      : 100;
+      : query.cursor == null && query.offset == null
+        ? DEFAULT_LISTING_LIMIT
+        : 100;
   let start = 0;
   if (query.cursor) {
     const [kind, ...rest] = String(query.cursor).split(':');

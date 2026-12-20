@@ -110,36 +110,102 @@ export class TeamFoldersService {
   ): Promise<{ teamFolders: TeamFolderListItem[] }> {
     const folders = await this.prisma.teamFolder.findMany({
       where: { orgId: user.org_id },
-      include: { _count: { select: { members: true } } },
+      select: { id: true, orgId: true, name: true, isPublicToOrg: true, _count: { select: { members: true } } },
     });
-    const visible: TeamFolderListItem[] = [];
-    for (const folder of folders) {
-      const role = await this.resolveCallerRole(user, folder.id);
-      const isOrgAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
-      const isMember = role !== null || isOrgAdmin;
+    if (folders.length === 0) return { teamFolders: [] };
+    // Batched caller roles: 2 queries for all Team Folders (was 2 per
+    // folder, sequentially, plus a stats pair and a root lookup each —
+    // this list is part of the bootstrap payload).
+    const teamFolderIds = folders.map((folder) => folder.id);
+    const [directMemberships, groupMemberships] = await Promise.all([
+      this.prisma.teamFolderMember.findMany({
+        where: { teamFolderId: { in: teamFolderIds }, userId: user.sub },
+        select: { teamFolderId: true, role: true },
+      }),
+      this.prisma.teamFolderGroup.findMany({
+        where: { teamFolderId: { in: teamFolderIds }, group: { members: { some: { userId: user.sub, orgId: user.org_id } } } },
+        select: { teamFolderId: true, role: true },
+      }),
+    ]);
+    const rank: Record<TeamFolderRole, number> = { VIEWER: 1, COMMENTER: 2, EDITOR: 3, ORGANIZER: 4, ADMIN: 5 };
+    const roleByTeam = new Map<string, TeamFolderRole>();
+    for (const membership of [...directMemberships, ...groupMemberships]) {
+      const current = roleByTeam.get(membership.teamFolderId);
+      if (!current || rank[membership.role] > rank[current]) roleByTeam.set(membership.teamFolderId, membership.role);
+    }
+    const isOrgAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
+    const visibleFolders = folders.filter((folder) => {
+      const role = roleByTeam.get(folder.id) ?? null;
       const canRead = this.permissions.canRead(
         user,
         this.toAccessibleResource(folder.orgId, folder.id, role, folder.isPublicToOrg),
       );
       // Public Team Folders are discoverable by every active organization member.
       // They remain read-protected until the member explicitly joins them.
-      if (!canRead && !folder.isPublicToOrg) {
-        continue;
+      return canRead || folder.isPublicToOrg;
+    });
+    if (visibleFolders.length === 0) return { teamFolders: [] };
+    const visibleIds = visibleFolders.map((folder) => folder.id);
+    const [treeFolders, fileGroups] = await Promise.all([
+      this.prisma.folder.findMany({
+        where: { orgId: user.org_id, teamFolderId: { in: visibleIds } },
+        select: { id: true, teamFolderId: true, parentId: true, updatedAt: true },
+      }),
+      this.prisma.file.groupBy({
+        by: ['folderId'],
+        where: {
+          orgId: user.org_id,
+          deletedAt: null,
+          status: 'ACTIVE',
+          folder: { teamFolderId: { in: visibleIds } },
+        },
+        _sum: { size: true },
+        _max: { updatedAt: true },
+      }),
+    ]);
+    const teamByFolderId = new Map<string, string>();
+    const rootByTeam = new Map<string, string>();
+    const latestByTeam = new Map<string, number>();
+    for (const folder of treeFolders) {
+      if (!folder.teamFolderId) continue;
+      teamByFolderId.set(folder.id, folder.teamFolderId);
+      if (folder.parentId === null && !rootByTeam.has(folder.teamFolderId)) {
+        rootByTeam.set(folder.teamFolderId, folder.id);
       }
-      const stats = await this.computeTeamFolderStats(folder.id);
-      visible.push({
-        id: folder.id,
-        name: folder.name,
-        rootFolderId: await this.findRootFolderId(folder.id),
-        role: isOrgAdmin ? 'ORG_ADMIN' : role,
-        memberCount: folder._count.members,
-        isMember,
-        isPublicToOrg: folder.isPublicToOrg,
-        updatedAt: stats.updatedAt,
-        totalSize: stats.totalSize,
-      });
+      const time = folder.updatedAt.getTime();
+      if (time > (latestByTeam.get(folder.teamFolderId) ?? -Infinity)) latestByTeam.set(folder.teamFolderId, time);
     }
-    return { teamFolders: visible };
+    const sizeByTeam = new Map<string, bigint>();
+    for (const group of fileGroups) {
+      if (!group.folderId) continue;
+      const teamFolderId = teamByFolderId.get(group.folderId);
+      if (!teamFolderId) continue;
+      if (group._sum.size !== null) {
+        sizeByTeam.set(teamFolderId, (sizeByTeam.get(teamFolderId) ?? 0n) + group._sum.size);
+      }
+      if (group._max.updatedAt) {
+        const time = group._max.updatedAt.getTime();
+        if (time > (latestByTeam.get(teamFolderId) ?? -Infinity)) latestByTeam.set(teamFolderId, time);
+      }
+    }
+    return {
+      teamFolders: visibleFolders.map((folder) => {
+        const role = roleByTeam.get(folder.id) ?? null;
+        const latest = latestByTeam.get(folder.id);
+        const totalSize = sizeByTeam.get(folder.id);
+        return {
+          id: folder.id,
+          name: folder.name,
+          rootFolderId: rootByTeam.get(folder.id) ?? null,
+          role: isOrgAdmin ? 'ORG_ADMIN' : role,
+          memberCount: folder._count.members,
+          isMember: role !== null || isOrgAdmin,
+          isPublicToOrg: folder.isPublicToOrg,
+          updatedAt: latest === undefined ? null : new Date(latest).toISOString(),
+          totalSize: totalSize === undefined ? null : Number(totalSize),
+        };
+      }),
+    };
   }
 
   /**

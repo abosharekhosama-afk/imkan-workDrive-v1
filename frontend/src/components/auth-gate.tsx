@@ -2,7 +2,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { clearSession, me, redeemOAuthResume, refreshSession, saveSession, SessionCheckError } from "../lib/api/auth";
-import { isAccessTokenExpired } from "../lib/session-refresh-logic.ts";
 import { getWorkspaceBootstrap } from "../lib/api/bootstrap";
 import {
   authCheckRetryDelayMs,
@@ -75,11 +74,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
     // Keep cookie in sync with localStorage so a new tab always inherits the session.
     try { persistBrowserAccessToken(token); } catch { /* noop */ }
-    // Optimistic ready ONLY with a still-valid token. Rendering with an
-    // expired token fired every data request into a 401 and showed errors on
-    // open; an expired token refreshes first (validate() handles it), then
-    // children mount once with the fresh session.
-    if (!isAccessTokenExpired(token)) setReady(true);
+    // Optimistic ready whenever a token exists, even an expired one.
+    // Waiting for validate() here serialised the whole page into a
+    // two-stage waterfall ("Loading workspace…" for the full bootstrap,
+    // then the file-list skeleton for a second full load). Data requests
+    // now go through apiRequest, which proactively refreshes an
+    // expired/near-expiry token through a single-flight refresh before
+    // firing — so children can mount in parallel with validate() and share
+    // the same in-flight bootstrap instead of queueing behind it. If the
+    // refresh ultimately fails, validate() below clears the session and
+    // redirects to login.
+    setReady(true);
 
     const validate = (attempt: number) => {
       // Prefer /bootstrap (user + root + favorites + quota + teams + policy in one RTT).

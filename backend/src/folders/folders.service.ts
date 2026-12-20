@@ -120,20 +120,20 @@ export class FoldersService {
    * plain maps keyed by folder id so listings can show folder Size / Modified
    * without mutating the `FolderRecord` shape used elsewhere.
    */
-  private async folderTreeAggregates(rootIds:string[]):Promise<{ folderSizes:Record<string,number>; folderUpdatedAt:Record<string,string|null> }>{
+  private async folderTreeAggregates(rootIds:string[], orgId:string):Promise<{ folderSizes:Record<string,number>; folderUpdatedAt:Record<string,string|null> }>{
     const folderSizes:Record<string,number>={}; const folderUpdatedAt:Record<string,string|null>={};
     if(rootIds.length===0) return { folderSizes, folderUpdatedAt };
     const visited=new Set(rootIds); const parentOf=new Map<string,string|null>();
     let frontier=[...rootIds];
     while(frontier.length>0){
-      const children=await this.prisma.folder.findMany({where:{parentId:{in:frontier}},select:{id:true,parentId:true}});
+      const children=await this.prisma.folder.findMany({where:{orgId,parentId:{in:frontier}},select:{id:true,parentId:true}});
       const next:string[]=[];
       for(const c of children){ if(visited.has(c.id)) continue; visited.add(c.id); parentOf.set(c.id,c.parentId); next.push(c.id); }
       frontier=next;
     }
     const directSize=new Map<string,number>(); const directUpdated=new Map<string,string|null>();
     if(visited.size>0){
-      const files=await this.prisma.file.findMany({where:{folderId:{in:[...visited]},deletedAt:null},select:{folderId:true,size:true,updatedAt:true}});
+      const files=await this.prisma.file.findMany({where:{orgId,folderId:{in:[...visited]},deletedAt:null},select:{folderId:true,size:true,updatedAt:true}});
       for(const f of files){
         const folderId=f.folderId; if(!folderId) continue;
         directSize.set(folderId,(directSize.get(folderId)??0)+Number(f.size??0));
@@ -262,9 +262,13 @@ export class FoldersService {
       select: { id: true, name: true, orgId: true, ownerId: true, parentId: true, teamFolderId: true, folderType: true, _count: { select: { files: true, children: true } } },
       orderBy: [{ name: 'asc' }],
     });
+    const readable = await this.effective.canReadMany(
+      user,
+      folders.map((folder) => ({ resourceType: ResourceType.FOLDER, resourceId: folder.id })),
+    );
     const visible: Array<{ id: string; name: string; parentId: string | null; teamFolderId: string | null; folderType: string; fileCount: number; childCount: number }> = [];
     for (const folder of folders) {
-      if (!(await this.canReadFolder(user, folder))) continue;
+      if (!readable.get(`FOLDER:${folder.id}`)) continue;
       visible.push({
         id: folder.id,
         name: folder.name,
@@ -289,10 +293,13 @@ export class FoldersService {
     dateFrom?: string;
     dateTo?: string;
     query?: string;
-  } & ListingPageQuery = {}) {
-    if (parentId) {
+    sortField?: string;
+    sortDir?: string;
+  } & ListingPageQuery = {}, internal: { parentAccessChecked?: boolean } = {}) {
+    if (parentId && !internal.parentAccessChecked) {
       const parent = await this.prisma.folder.findFirst({
         where: { id: parentId },
+        select: { id: true, orgId: true, ownerId: true, teamFolderId: true },
       });
       if (!parent || !(await this.canReadFolder(user, parent))) {
         throw new NotFoundException('Folder not found');
@@ -335,27 +342,26 @@ export class FoldersService {
         include: { owner: { select: { id: true, name: true, email: true, avatarUrl: true } }, folder: { select: { teamFolderId: true } } },
       }),
     ]);
-    // Permission checks with bounded concurrency (was fully sequential:
-    // ~4-6 DB queries per row, one row at a time). Order is preserved and
-    // the exact same canRead semantics decide visibility.
-    const mapBounded = async <T,>(rows: T[], fn: (row: T) => Promise<boolean>): Promise<T[]> => {
-      const keep = new Array<boolean>(rows.length).fill(false);
-      let next = 0;
-      await Promise.all(Array.from({ length: Math.min(8, rows.length) }, async () => {
-        while (next < rows.length) {
-          const i = next++;
-          keep[i] = await fn(rows[i]!);
-        }
-      }));
-      return rows.filter((_, i) => keep[i]);
-    };
-    const visibleFolders = await mapBounded(folders, (folder) => this.canReadFolder(user, folder));
-    const visibleFiles: typeof files = [];
-    const pendingApprovalIds = status === 'PENDING_APPROVAL'
-      ? new Set((await this.prisma.workflowTask.findMany({ where: { orgId: user.org_id, status: 'PENDING' }, include: { run: { select: { trigger: true } } }, take: 500 })).map((task) => { const trigger = task.run.trigger as { fileId?: unknown }; return typeof trigger.fileId === 'string' ? trigger.fileId : null; }).filter((id): id is string => Boolean(id)))
-      : null;
-    visibleFiles.push(...await mapBounded(files, async (file) =>
-      (await this.canReadFile(user, file)) && (!pendingApprovalIds || pendingApprovalIds.has(file.id))));
+    // Permission filtering in ONE batched resolve (~10 queries total).
+    // This used to call canRead per row, and each call re-fetched the row,
+    // the membership, team-folder role/groups, every ancestor folder one
+    // query at a time, group memberships, ACLs and shares: ~8-11 queries
+    // per folder/file in the listing. Semantics are identical (see
+    // EffectivePermissionService.resolveMany).
+    const [readable, pendingApprovalIds] = await Promise.all([
+      this.effective.canReadMany(user, [
+        ...folders.map((folder) => ({ resourceType: ResourceType.FOLDER, resourceId: folder.id })),
+        ...files.map((file) => ({ resourceType: ResourceType.FILE, resourceId: file.id })),
+      ]),
+      status === 'PENDING_APPROVAL'
+        ? this.prisma.workflowTask.findMany({ where: { orgId: user.org_id, status: 'PENDING' }, select: { run: { select: { trigger: true } } }, take: 500 })
+            .then((tasks) => new Set(tasks.map((task) => { const trigger = task.run.trigger as { fileId?: unknown }; return typeof trigger.fileId === 'string' ? trigger.fileId : null; }).filter((id): id is string => Boolean(id))))
+        : Promise.resolve(null),
+    ]);
+    const visibleFolders = folders.filter((folder) => readable.get(`FOLDER:${folder.id}`));
+    const visibleFiles = files.filter(
+      (file) => readable.get(`FILE:${file.id}`) && (!pendingApprovalIds || pendingApprovalIds.has(file.id)),
+    );
     // Data template filter (bindings)
     if (filters.dataTemplateId) {
       const templateId = filters.dataTemplateId;
@@ -423,9 +429,35 @@ export class FoldersService {
       }
     }
 
-    const roots = visibleFolders.map((folder) => folder.id);
-    const aggregates = await this.folderTreeAggregates(roots);
+    // Sort BEFORE paging so page 1 is the true first 30 in the chosen
+    // order (client re-sorts loaded rows identically). Folders and files
+    // sort within their own groups, matching the UI's grouped rendering.
+    {
+      const dir = filters.sortDir === 'asc' ? 1 : -1;
+      const key = (item: any): string | number => {
+        switch (filters.sortField) {
+          case 'lastModified': return Date.parse(item.updatedAt ?? '') || 0;
+          case 'timeCreated': return Date.parse(item.createdAt ?? item.updatedAt ?? '') || 0;
+          case 'size': return Number(item.size ?? 0);
+          case 'type': return String(item.mimeType ?? 'folder').toLowerCase();
+          case 'extension': return item.name?.includes('.') ? item.name.split('.').pop().toLowerCase() : '';
+          default: return String(item.name ?? '').toLowerCase();
+        }
+      };
+      const cmp = (a: any, b: any) => {
+        const av = key(a); const bv = key(b);
+        const r = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv));
+        return (r !== 0 ? r : String(a.id).localeCompare(String(b.id))) * dir;
+      };
+      visibleFolders.sort(cmp);
+      visibleFiles.sort(cmp);
+    }
+
+    // Page first, then aggregate subtree sizes only for folders actually
+    // returned (previously every visible folder's whole subtree was
+    // walked even when the caller asked for one page).
     const page = applyListingPage(visibleFolders, visibleFiles, filters);
+    const aggregates = await this.folderTreeAggregates(page.folders.map((folder) => folder.id), user.org_id);
     return { ...page, ...aggregates };
   }
 
@@ -437,25 +469,22 @@ export class FoldersService {
     if (!folder || !(await this.canReadFolder(user, folder))) {
       throw new NotFoundException('Folder not found');
     }
-    const contents = await this.listContents(user, id, filters);
-    // Direct children counts for the details inspector (Contains / Size / Storage Used).
-    const [folderCount, fileCount, sizeAggregate] = await Promise.all([
-      this.prisma.folder.count({ where: { parentId: id } }),
-      this.prisma.file.count({ where: { folderId: id, deletedAt: null, status: 'ACTIVE' } }),
+    // Contents, direct-children counts and the subtree aggregate are
+    // independent once access to this folder is proven: run them together
+    // (previously sequential, and listContents re-checked the parent).
+    const [contents, folderCount, fileCount, sizeAggregate, nested] = await Promise.all([
+      this.listContents(user, id, filters, { parentAccessChecked: true }),
+      this.prisma.folder.count({ where: { orgId: user.org_id, parentId: id } }),
+      this.prisma.file.count({ where: { orgId: user.org_id, folderId: id, deletedAt: null, status: 'ACTIVE' } }),
       this.prisma.file.aggregate({
         _sum: { size: true },
-        where: { folderId: id, deletedAt: null, status: 'ACTIVE' },
+        where: { orgId: user.org_id, folderId: id, deletedAt: null, status: 'ACTIVE' },
       }),
+      this.folderTreeAggregates([id], user.org_id).catch(() => null),
     ]);
-    // Include nested folder storage when aggregate helper is available.
     let storageUsedBytes = Number(sizeAggregate._sum.size ?? 0);
-    try {
-      const nested = await this.folderTreeAggregates([id]);
-      if (typeof nested.folderSizes?.[id] === 'number') {
-        storageUsedBytes = nested.folderSizes[id];
-      }
-    } catch {
-      /* keep direct sum */
+    if (typeof nested?.folderSizes?.[id] === 'number') {
+      storageUsedBytes = nested.folderSizes[id];
     }
     return {
       ...folder,

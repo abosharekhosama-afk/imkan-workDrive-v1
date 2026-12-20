@@ -22,6 +22,7 @@ export type SearchOptions = {
   dateTo?: string;
   page?: number;
   limit?: number;
+  offset?: number;
   tags?: string[];
   field?: string;
   dataTemplateId?: string;
@@ -60,6 +61,7 @@ export async function searchNames(query: string, filter: SearchFilter = "all", o
   if (options.folderId) url.searchParams.set("folderId", options.folderId);
   if (options.page) url.searchParams.set("page", String(options.page));
   if (options.limit) url.searchParams.set("limit", String(options.limit));
+  if (options.offset) url.searchParams.set("offset", String(options.offset));
   if (options.sort) url.searchParams.set("sort", options.sort);
   const raw = await apiRequest<unknown>(`${url.pathname}${url.search}`);
   return normalizeSearchResult(raw);

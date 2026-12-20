@@ -473,30 +473,30 @@ export class AuthService {
   }
 
   async me(user: AccessTokenPayload) {
-    const membership = await this.prisma.organizationMembership.findFirst({
-      where: {
-        userId: user.sub,
-        organizationId: user.org_id,
-        status: MembershipStatus.ACTIVE,
-      },
-      select: { id: true, role: true, status: true },
-    });
-    
-    if (!membership) throw new UnauthorizedException('Session is no longer valid');
+    // Independent lookups in parallel (bootstrap first-paint path).
+    const [membership, found] = await Promise.all([
+      this.prisma.organizationMembership.findFirst({
+        where: {
+          userId: user.sub,
+          organizationId: user.org_id,
+          status: MembershipStatus.ACTIVE,
+        },
+        select: { id: true, role: true, status: true },
+      }),
+      this.prisma.user.findFirst({
+        where: { id: user.sub },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          status: true,
+          avatarUrl: true,
+          currentOrganizationId: true,
+        },
+      }),
+    ]);
 
-    const found = await this.prisma.user.findFirst({
-      where: { id: user.sub },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        status: true,
-        avatarUrl: true,
-        currentOrganizationId: true,
-      },
-    });
-
-    if (!found) throw new UnauthorizedException('Session is no longer valid');
+    if (!membership || !found) throw new UnauthorizedException('Session is no longer valid');
 
     return {
       ...found,
