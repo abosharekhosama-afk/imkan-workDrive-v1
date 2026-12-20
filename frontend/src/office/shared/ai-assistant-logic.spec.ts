@@ -188,3 +188,15 @@ test('deck summary, speaker notes and local outline skeleton', () => {
   assert.equal(en.lang, 'en');
   assert.ok(en.slides.some((s) => /summary/i.test(s.title)));
 });
+
+test('AI status failure classification distinguishes stale backend, auth, unreachable', async () => {
+  const { classifyAiStatusFailure, aiStatusFailureMessage } = await import('./ai-assistant-logic.ts');
+  assert.equal(classifyAiStatusFailure(404), 'backend-not-updated');
+  assert.equal(classifyAiStatusFailure(405), 'backend-not-updated');
+  assert.equal(classifyAiStatusFailure(401), 'auth');
+  assert.equal(classifyAiStatusFailure(403), 'auth');
+  assert.equal(classifyAiStatusFailure(502), 'unreachable');
+  assert.equal(classifyAiStatusFailure(null), 'unreachable');
+  assert.ok(aiStatusFailureMessage('backend-not-updated', 'en').includes('Render'));
+  assert.ok(aiStatusFailureMessage('no-provider', 'ar').includes('AI_PROVIDER'));
+});
