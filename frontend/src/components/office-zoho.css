@@ -136,6 +136,10 @@ html[data-theme="dark"] .wz-shell {
   white-space: nowrap;
 }
 .wz-share:hover { background: rgba(255, 255, 255, 0.88); }
+/* Beat .wz-shell button{color:inherit} so Share/Help text is visible. */
+.wz-shell .wz-share { color: var(--wz-accent-dark); }
+.wz-shell .wz-mode button[aria-pressed="true"] { color: var(--wz-accent-dark); }
+.wz-title-extra { flex: none; display: inline-flex; min-width: 0; }
 
 /* ── Text menu bar (~32px) ─────────────────────────────────────────────── */
 .wz-menubar {
@@ -332,12 +336,15 @@ html[data-theme="dark"] .wz-rail-btn.is-active { color: var(--wz-text); }
   .wz-shell { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
   /* Show adds a slide thumbnail strip above its bottom toolbar. */
   .wz-shell[data-app="show"] { padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px)); }
-  .wz-appname, .wz-save { display: none; }
-  .wz-title { border-inline-start: 0; padding-inline-start: 0; }
-  .wz-titlebar { flex-basis: auto; min-height: 48px; padding: 4px 8px; }
+  .wz-appname, .wz-save, .wz-presence, .wz-title-extra { display: none; }
+  /* Title truncates; mode + Share always stay fully on screen. */
+  .wz-titlebar { flex-basis: auto; min-height: 48px; padding: 4px 8px; gap: 6px; overflow: hidden; max-width: 100vw; }
+  .wz-title { border-inline-start: 0; padding-inline-start: 0; flex: 1 1 0; min-width: 0; }
+  .wz-appmark { flex: none; }
   .wz-back { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
-  .wz-mode button { padding: 3px 9px; min-height: 40px; }
-  .wz-share { padding: 5px 12px; min-height: 40px; }
+  .wz-mode { flex: none; }
+  .wz-mode button { padding: 3px 8px; min-height: 40px; font-size: 11.5px; }
+  .wz-share { flex: none; padding: 5px 12px; min-height: 40px; }
   .wz-menubar { flex-basis: auto; min-height: 44px; }
   .wz-menu-btn { min-height: 44px; padding: 0 12px; }
   .wz-menu-item { min-height: 44px; padding: 10px 14px; }
@@ -404,6 +411,12 @@ html[data-theme="dark"] .wz-rail-btn.is-active { color: var(--wz-text); }
     font-size: 18px;
     cursor: pointer;
   }
+}
+
+@media (max-width: 400px) {
+  .wz-mode button { padding: 3px 6px; font-size: 11px; }
+  .wz-share { padding: 5px 9px; }
+  .wz-glyph { width: 20px; height: 20px; }
 }
 
 /* ── Skip links (visible on keyboard focus only) ───────────────────────── */

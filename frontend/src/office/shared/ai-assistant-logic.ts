@@ -728,3 +728,40 @@ export function outlineFromTitle(title: string, lang?: AiLang): LocalOutline {
     ];
   return { title: clean, slides, lang: detected, method: 'local-skeleton', labelledLocal: true };
 }
+
+/**
+ * Why the AI status check failed, so the panel can say the true thing:
+ * a 404/405/501 means the deployed backend predates the Office AI routes
+ * (frontend deployed, backend not yet), 401/403 is session/permission,
+ * anything else (5xx, network) is an unreachable backend. A successful
+ * status with no provider is separate: 'no-provider'.
+ */
+export type AiStatusFailure = 'backend-not-updated' | 'auth' | 'unreachable' | 'no-provider';
+
+export function classifyAiStatusFailure(httpStatus: number | null | undefined): AiStatusFailure {
+  if (httpStatus === 404 || httpStatus === 405 || httpStatus === 501) return 'backend-not-updated';
+  if (httpStatus === 401 || httpStatus === 403) return 'auth';
+  return 'unreachable';
+}
+
+export function aiStatusFailureMessage(kind: AiStatusFailure, lang: AiLang): string {
+  const messages: Record<AiStatusFailure, { en: string; ar: string }> = {
+    'backend-not-updated': {
+      en: 'The backend has not been updated yet, so AI actions are unavailable. An admin must deploy the latest backend (Render) and set AI_PROVIDER, AI_API_KEY and AI_MODEL. Local tools still work.',
+      ar: 'الخادم لم يُحدَّث بعد، لذا إجراءات الذكاء الاصطناعي غير متاحة. يجب على المسؤول نشر أحدث خادم (Render) وضبط AI_PROVIDER وAI_API_KEY وAI_MODEL. الأدوات المحلية تعمل.',
+    },
+    auth: {
+      en: 'Your session could not be verified for AI actions. Sign in again to retry. Local tools still work.',
+      ar: 'تعذر التحقق من جلستك لإجراءات الذكاء الاصطناعي. سجّل الدخول مجددًا للمحاولة. الأدوات المحلية تعمل.',
+    },
+    unreachable: {
+      en: 'The AI service could not be reached. Local tools still work; try again later.',
+      ar: 'تعذر الوصول إلى خدمة الذكاء الاصطناعي. الأدوات المحلية تعمل؛ حاول لاحقًا.',
+    },
+    'no-provider': {
+      en: 'No AI provider is configured on the backend. An admin must set AI_PROVIDER, AI_API_KEY and AI_MODEL. Local tools still work.',
+      ar: 'لا يوجد مزوّد ذكاء اصطناعي مُهيّأ في الخادم. يجب على المسؤول ضبط AI_PROVIDER وAI_API_KEY وAI_MODEL. الأدوات المحلية تعمل.',
+    },
+  };
+  return messages[kind][lang];
+}

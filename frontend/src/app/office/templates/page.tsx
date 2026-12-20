@@ -22,6 +22,29 @@ const APP_LABEL: Record<TemplateApp, { ar: string; en: string; mark: string; col
 };
 const editorRoute = (app: TemplateApp, fileId: string) => `/office/${app === "WRITER" ? "writer" : app === "SHEET" ? "sheet" : "show"}/${fileId}`;
 
+/** Data-only shimmer matching the gallery layout (no loading text). */
+function TemplatesSkeleton({ cards = 6 }: { cards?: number }) {
+  return (
+    <div className="tpl-grid" aria-hidden="true" data-templates-skeleton>
+      {Array.from({ length: cards }).map((_, i) => (
+        <div key={i} className="tpl-card">
+          <div className="tpl-row" style={{ marginBottom: 10 }}>
+            <span className="tpl-skel" style={{ width: 34, height: 34, borderRadius: 9, flex: "none" }} />
+            <div className="tpl-grow">
+              <div className="tpl-skel" style={{ height: 14, width: "70%", marginBottom: 6 }} />
+              <div className="tpl-skel" style={{ height: 11, width: "45%" }} />
+            </div>
+          </div>
+          <div className="tpl-skel" style={{ height: 96, marginBottom: 10 }} />
+          <div className="tpl-skel" style={{ height: 12, width: "90%", marginBottom: 6 }} />
+          <div className="tpl-skel" style={{ height: 12, width: "60%", marginBottom: 14 }} />
+          <div className="tpl-skel" style={{ height: 36 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TemplatesGallery() {
   const { locale } = useLocale();
   const ar = locale === "ar";
@@ -142,6 +165,9 @@ function TemplatesGallery() {
         .tpl-row{display:flex;gap:10px;align-items:center;min-width:0}
         .tpl-grow{flex:1;min-width:0}
         .tpl-ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .tpl-skel{border-radius:8px;background:linear-gradient(100deg,var(--imkan-color-border,#e2e8f0) 40%,var(--imkan-color-surface,#f1f5f9) 50%,var(--imkan-color-border,#e2e8f0) 60%);background-size:200% 100%;animation:tpl-shimmer 1.4s ease-in-out infinite}
+        @keyframes tpl-shimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+        @media (prefers-reduced-motion: reduce){.tpl-skel{animation:none}}
       `}</style>
       <div className="tpl-wrap">
         <div className="tpl-head">
@@ -252,7 +278,7 @@ function TemplatesGallery() {
             </div>
           </div>
           {teamLoading
-            ? <div className="tpl-card" style={{ fontSize: 13 }}>{t("Loading team templates…", "جارٍ تحميل قوالب الفريق…")}</div>
+            ? <TemplatesSkeleton cards={3} />
             : teamError
               ? <div className="tpl-card" style={{ fontSize: 13 }}>{teamError} <button type="button" className="tpl-ghost" onClick={() => void loadTeam()}>{t("Retry", "إعادة المحاولة")}</button></div>
               : teamTemplates.length === 0
@@ -285,7 +311,26 @@ function TemplatesGallery() {
 
 export default function OfficeTemplatesPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={(
+      <main className="tpl-root" aria-hidden="true">
+        <style>{`
+          .tpl-root{min-height:100vh;background:var(--imkan-color-surface,#f4f6f8);padding:20px;box-sizing:border-box}
+          .tpl-wrap{max-width:1180px;margin:0 auto;min-width:0}
+          .tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,262px),1fr));gap:14px}
+          .tpl-card{background:var(--imkan-color-bg,#fff);border:1px solid var(--imkan-color-border,#e2e8f0);border-radius:14px;padding:16px;box-sizing:border-box;min-width:0}
+          .tpl-row{display:flex;gap:10px;align-items:center;min-width:0}
+          .tpl-grow{flex:1;min-width:0}
+          .tpl-skel{border-radius:8px;background:linear-gradient(100deg,var(--imkan-color-border,#e2e8f0) 40%,var(--imkan-color-surface,#f1f5f9) 50%,var(--imkan-color-border,#e2e8f0) 60%);background-size:200% 100%;animation:tpl-shimmer 1.4s ease-in-out infinite}
+          @keyframes tpl-shimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+          @media (prefers-reduced-motion: reduce){.tpl-skel{animation:none}}
+        `}</style>
+        <div className="tpl-wrap">
+          <div className="tpl-skel" style={{ height: 26, width: 260, maxWidth: "80%", marginBottom: 10 }} />
+          <div className="tpl-skel" style={{ height: 14, width: 420, maxWidth: "100%", marginBottom: 22 }} />
+          <TemplatesSkeleton />
+        </div>
+      </main>
+    )}>
       <TemplatesGallery />
     </Suspense>
   );

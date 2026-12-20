@@ -356,7 +356,7 @@ export function OfficeZohoShell({
             </button>
           </span>
         ) : null}
-        {titleBarExtra}
+        {titleBarExtra ? <span className="wz-title-extra">{titleBarExtra}</span> : null}
         <button type="button" className="wz-share" onClick={() => setHelpOpen(true)}
           aria-label={ar ? 'المساعدة' : 'Help'} title={ar ? 'المساعدة (F1)' : 'Help (F1)'}>
           ?

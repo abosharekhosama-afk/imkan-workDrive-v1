@@ -16,9 +16,11 @@
  * silently. Editors supply context getters and accept callbacks.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { apiRequest } from '@/lib/api/client';
+import { ApiError, apiRequest } from '@/lib/api/client';
 import {
+  aiStatusFailureMessage,
   analyzeRange,
+  classifyAiStatusFailure,
   applyStyleSuggestion,
   askData,
   diffWords,
@@ -130,14 +132,16 @@ export function AiAssistantPanel(props: AiAssistantPanelProps) {
         const isProvider = status?.mode === 'provider' || status?.providerConfigured === true || status?.configured === true || status?.available === true;
         setMode(isProvider ? 'provider' : 'local');
         if (isProvider) setProviderLabel([status.provider, status.model].filter(Boolean).join(' · '));
+        else setStatusNote(aiStatusFailureMessage('no-provider', ar ? 'ar' : 'en'));
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!alive) return;
         setMode('local');
-        setStatusNote(t('AI status endpoint unavailable — local mode.', 'نقطة حالة الذكاء الاصطناعي غير متاحة — الوضع المحلي.'));
+        const httpStatus = error instanceof ApiError ? error.status : null;
+        setStatusNote(aiStatusFailureMessage(classifyAiStatusFailure(httpStatus), ar ? 'ar' : 'en'));
       });
     return () => { alive = false; };
-  }, [t]);
+  }, [t, ar]);
 
   const propose = (s: Omit<Suggestion, 'id'>) => {
     setError('');
