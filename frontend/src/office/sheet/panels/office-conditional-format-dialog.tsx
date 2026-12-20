@@ -13,6 +13,7 @@ type OfficeConditionalFormatDialogProps = {
   onAdd: (input: Omit<ConditionalFormat, 'id'>) => void;
   onUpdate: (id: string, patch: Partial<ConditionalFormat>) => void;
   onDelete: (id: string) => void;
+  ar?: boolean;
 };
 
 const inputClass = 'mt-1 h-8 w-full rounded border border-[#d4d7da] px-2 text-[13px] outline-none focus:border-[var(--wd-primary)]';
@@ -33,9 +34,12 @@ export function OfficeConditionalFormatDialog({
   onAdd,
   onUpdate,
   onDelete,
+  ar,
 }: OfficeConditionalFormatDialogProps) {
+  const t = (en: string, arText: string) => (ar ? arText : en);
   const [range, setRange] = useState(defaultRange);
-  const [type, setType] = useState<'cellIs' | 'containsText'>('cellIs');
+  const [type, setType] = useState<ConditionalFormat['type']>('cellIs');
+  const [value2, setValue2] = useState('100');
   const [operator, setOperator] = useState<ConditionalFormat['operator']>('>');
   const [value, setValue] = useState('0');
   const [background, setBackground] = useState('#FEF3C7');
@@ -61,6 +65,7 @@ export function OfficeConditionalFormatDialog({
       type,
       operator: type === 'containsText' ? 'contains' as const : operator,
       value,
+      value2: type === 'between' ? value2 : undefined,
       format: { background, color },
     };
     if (selectedId) onUpdate(selectedId, patch);
@@ -69,8 +74,8 @@ export function OfficeConditionalFormatDialog({
   };
 
   return (
-    <OfficeModal open={open} onClose={onClose} title="Conditional Formatting" panelClassName="max-w-[480px]">
-      <div className="space-y-3 p-4 text-[13px]">
+    <OfficeModal open={open} onClose={onClose} title={t('Conditional formatting', 'التنسيق الشرطي')} panelClassName="max-w-[480px]">
+      <div className="space-y-3 p-4 text-[13px]" dir={ar ? 'rtl' : 'ltr'}>
         {rules.length ? (
           <div className="max-h-[120px] overflow-auto rounded border">
             {rules.map((rule) => (
@@ -84,6 +89,7 @@ export function OfficeConditionalFormatDialog({
                   setType(rule.type);
                   setOperator(rule.operator);
                   setValue(rule.value);
+                  setValue2(rule.value2 ?? '100');
                   setBackground(rule.format.background ?? '#FEF3C7');
                   setColor(rule.format.color ?? '#92400E');
                 }}
@@ -96,9 +102,14 @@ export function OfficeConditionalFormatDialog({
         ) : null}
         <label className="block">Range<input value={range} onChange={(e) => setRange(e.target.value)} className={inputClass} /></label>
         <label className="block">Rule type
-          <select value={type} onChange={(e) => setType(e.target.value as 'cellIs' | 'containsText')} className={inputClass}>
-            <option value="cellIs">Cell value</option>
-            <option value="containsText">Text contains</option>
+          <select value={type} onChange={(e) => setType(e.target.value as ConditionalFormat['type'])} className={inputClass}>
+            <option value="cellIs">{t('Cell value', 'قيمة الخلية')}</option>
+            <option value="between">{t('Between', 'بين قيمتين')}</option>
+            <option value="containsText">{t('Text contains', 'نص يحتوي على')}</option>
+            <option value="duplicate">{t('Duplicate values', 'قيم مكررة')}</option>
+            <option value="topN">{t('Top N values', 'أعلى N قيمة')}</option>
+            <option value="blank">{t('Blank cells', 'خلايا فارغة')}</option>
+            <option value="notBlank">{t('Non-blank cells', 'خلايا غير فارغة')}</option>
           </select>
         </label>
         {type === 'cellIs' ? (
@@ -113,7 +124,12 @@ export function OfficeConditionalFormatDialog({
             </select>
           </label>
         ) : null}
-        <label className="block">Value<input value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} /></label>
+        {type !== 'blank' && type !== 'notBlank' && type !== 'duplicate' ? (
+          <label className="block">{type === 'topN' ? t('N', 'العدد N') : t('Value', 'القيمة')}<input value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} /></label>
+        ) : null}
+        {type === 'between' ? (
+          <label className="block">{t('And', 'و')}<input value={value2} onChange={(e) => setValue2(e.target.value)} className={inputClass} /></label>
+        ) : null}
         <div className="grid grid-cols-2 gap-2">
           <label className="block">Fill<input type="color" value={background} onChange={(e) => setBackground(e.target.value)} className="mt-1 h-8 w-full" /></label>
           <label className="block">Text<input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="mt-1 h-8 w-full" /></label>

@@ -97,8 +97,8 @@ export function NewItemHost() {
       if (!fields) return;
       const result = await createOfficeDocument({ name: DEFINITIONS[kind].defaultName, type, folderId });
       window.dispatchEvent(new Event("workdrive:content-changed"));
-      // Open in Univer (primary editor). IMKAN Office remains on /office/writer|sheet|show.
-      router.push(`/office/univer/${encodeURIComponent(result.fileId)}?kind=${kindMap[kind]}`);
+      // Open in the primary custom IMKAN editor.
+      router.push(`/office/${kindMap[kind]}/${encodeURIComponent(result.fileId)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : (ar ? "تعذر إنشاء المستند." : "Unable to create the document."));
     } finally {

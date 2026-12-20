@@ -2,7 +2,7 @@
 
 import { submitWriterOperation, type OfficeOperationPatch } from '@/lib/api/office';
 import { officeEqual } from '../performance';
-import { applyWriterPatches, type WriterPatch } from './operation-patches';
+import { applyWriterPatches, type WriterPatch } from './operation-patches.ts';
 import type { WriterBlock, WriterDocument } from './model';
 
 export type WriterOperation = {
@@ -116,8 +116,8 @@ export function diffWriterDocuments(previous: WriterDocument, next: WriterDocume
   const nextBlocks = Array.isArray(next?.blocks) ? next.blocks : [];
   patches.push(...diffWriterBlocks(previousBlocks, nextBlocks));
 
-  const previousWithoutBlocks = { ...previous };
-  const nextWithoutBlocks = { ...next };
+  const previousWithoutBlocks: Partial<WriterDocument> = { ...previous };
+  const nextWithoutBlocks: Partial<WriterDocument> = { ...next };
   delete previousWithoutBlocks.blocks;
   delete nextWithoutBlocks.blocks;
 

@@ -229,8 +229,8 @@ export function FilePreviewModal({
 
   const openWith = useCallback((kind: "writer" | "sheet" | "show") => {
     if (!activeTarget) return;
-    // Primary editor is Univer (IMKAN Office is not activated).
-    router.push(`/office/univer/${encodeURIComponent(activeTarget.id)}?kind=${kind}`);
+    // IMKAN Writer/Sheet/Show is the editor (Univer disabled by owner decision, code retained).
+    router.push(`/office/${kind}/${encodeURIComponent(activeTarget.id)}`);
   }, [activeTarget, router]);
 
   // Binary/unrenderable payloads: elegant card with a prominent download CTA.

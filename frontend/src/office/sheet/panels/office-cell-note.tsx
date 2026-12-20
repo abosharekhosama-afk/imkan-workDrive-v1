@@ -5,6 +5,7 @@ import { OfficeModal } from '@/office/shared/floating/office-modal';
 
 type OfficeCellNoteProps = {
   open: boolean;
+  ar?: boolean;
   cellKey: string;
   note: string;
   onClose: () => void;
@@ -13,7 +14,8 @@ type OfficeCellNoteProps = {
 
 const labelClass = 'block text-[12px] font-medium text-[#30343b]';
 
-export function OfficeCellNote({ open, cellKey, note, onClose, onSave }: OfficeCellNoteProps) {
+export function OfficeCellNote({ open, ar, cellKey, note, onClose, onSave }: OfficeCellNoteProps) {
+  const t = (en: string, arText: string) => (ar ? arText : en);
   const [draft, setDraft] = useState(note);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -29,10 +31,10 @@ export function OfficeCellNote({ open, cellKey, note, onClose, onSave }: OfficeC
   };
 
   return (
-    <OfficeModal open={open} onClose={onClose} title={`Cell Note — ${cellKey}`} panelClassName="max-w-[420px]">
-      <div className="space-y-3 p-4 text-[13px]">
+    <OfficeModal open={open} onClose={onClose} title={`${t('Cell Note', 'ملاحظة خلية')} — ${cellKey}`} panelClassName="max-w-[420px]">
+      <div className="space-y-3 p-4 text-[13px]" dir={ar ? 'rtl' : 'ltr'}>
         <label className={labelClass}>
-          Note
+          {t('Note', 'الملاحظة')}
           <textarea
             ref={textareaRef}
             value={draft}
@@ -43,10 +45,10 @@ export function OfficeCellNote({ open, cellKey, note, onClose, onSave }: OfficeC
         </label>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="rounded border px-3 py-1.5 text-[12px] hover:bg-[#f3f5f7]" onClick={onClose}>
-            Cancel
+            {t('Cancel', 'إلغاء')}
           </button>
           <button type="button" className="rounded bg-[var(--wd-primary)] px-3 py-1.5 text-[12px] text-white" onClick={submit}>
-            Save
+            {t('Save', 'حفظ')}
           </button>
         </div>
       </div>

@@ -2,18 +2,41 @@ import type { WriterBlock, WriterDocument, WriterRun, WriterSection, WriterCitat
 
 export function cloneWriterDocument(doc: WriterDocument): WriterDocument { return JSON.parse(JSON.stringify(doc)) as WriterDocument; }
 
-export function setParagraphStyle(doc: WriterDocument, id: string, style: 'paragraph'|'title'|'subtitle'|'heading1'|'heading2'|'heading3'): WriterDocument {
- const next=cloneWriterDocument(doc); const b=next.blocks.find(x=>x.id===id); if(!b)return next;
+export type WriterParagraphStyle = 'paragraph'|'title'|'subtitle'|'heading1'|'heading2'|'heading3'|'quote'|'code';
+const PARAGRAPH_STYLE_BLOCKS = ['paragraph','title','subtitle','heading1','heading2','heading3','quote','code','list-item'];
+export function canApplyParagraphStyle(block: WriterBlock | undefined | null): boolean {
+ return Boolean(block && PARAGRAPH_STYLE_BLOCKS.includes(block.type));
+}
+export function setParagraphStyle(doc: WriterDocument, id: string, style: WriterParagraphStyle): WriterDocument {
+ const next=cloneWriterDocument(doc); const b=next.blocks.find(x=>x.id===id); if(!b||!canApplyParagraphStyle(b))return next;
  b.type=style;
- const spacing:{spaceBefore?:number;spaceAfter?:number;lineSpacing?:number}={paragraph:{spaceAfter:8,lineSpacing:1.5},title:{spaceBefore:0,spaceAfter:16,lineSpacing:1.1},subtitle:{spaceBefore:0,spaceAfter:12,lineSpacing:1.2},heading1:{spaceBefore:16,spaceAfter:8,lineSpacing:1.2},heading2:{spaceBefore:12,spaceAfter:6,lineSpacing:1.25},heading3:{spaceBefore:8,spaceAfter:4,lineSpacing:1.3}}[style]; Object.assign(b,spacing); return next;
+ // Leaving a list for a paragraph style drops list state; headings/title
+ // stay with the following block (Word/Zoho keep-with-next).
+ b.ordered=undefined; b.listLevel=undefined; b.listRestart=undefined;
+ b.keepWithNext=['title','heading1','heading2','heading3'].includes(style);
+ const spacing:{spaceBefore?:number;spaceAfter?:number;lineSpacing?:number}={paragraph:{spaceAfter:8,lineSpacing:1.5},title:{spaceBefore:0,spaceAfter:16,lineSpacing:1.1},subtitle:{spaceBefore:0,spaceAfter:12,lineSpacing:1.2},heading1:{spaceBefore:16,spaceAfter:8,lineSpacing:1.2},heading2:{spaceBefore:12,spaceAfter:6,lineSpacing:1.25},heading3:{spaceBefore:8,spaceAfter:4,lineSpacing:1.3},quote:{spaceBefore:8,spaceAfter:8,lineSpacing:1.5},code:{spaceBefore:8,spaceAfter:8,lineSpacing:1.4}}[style]; Object.assign(b,spacing); return next;
 }
 
 export function setBlockType(doc: WriterDocument, id: string, type: WriterBlock['type']): WriterDocument { const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id); if(block) block.type=type; return next; }
 export function setBlockAlignment(doc: WriterDocument, id: string, align: WriterBlock['align']): WriterDocument { const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id); if(block) block.align=align; return next; }
 export function setBlockSpacing(doc: WriterDocument, id: string, patch: Pick<WriterBlock,'lineSpacing'|'spaceBefore'|'spaceAfter'>): WriterDocument { const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id); if(block) Object.assign(block,patch); return next; }
-export function toggleList(doc: WriterDocument, id: string, ordered: boolean): WriterDocument { const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id); if(block){ if(block.type==='list-item'&&block.ordered===ordered) block.type='paragraph'; else {block.type='list-item';block.ordered=ordered;} } return next; }
+export function toggleList(doc: WriterDocument, id: string, ordered: boolean): WriterDocument { const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id); if(block&&canApplyParagraphStyle(block)){ if(block.type==='list-item'&&Boolean(block.ordered)===ordered){block.type='paragraph';block.ordered=undefined;block.listLevel=undefined;block.listRestart=undefined;} else {block.type='list-item';block.ordered=ordered;block.listLevel=Math.min(8,Math.max(0,block.listLevel??0));} } return next; }
+export function setListLevel(doc: WriterDocument, id: string, level: number): WriterDocument {
+ const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id);
+ if(block&&block.type==='list-item') block.listLevel=Math.min(8,Math.max(0,Math.floor(Number.isFinite(level)?level:0)));
+ return next;
+}
+export function changeListLevel(doc: WriterDocument, id: string, delta: number): WriterDocument {
+ const block=doc.blocks.find(x=>x.id===id); if(!block||block.type!=='list-item')return cloneWriterDocument(doc);
+ return setListLevel(doc,id,(block.listLevel??0)+delta);
+}
+export function restartListNumbering(doc: WriterDocument, id: string, restart=true): WriterDocument {
+ const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id);
+ if(block&&block.type==='list-item'&&block.ordered) block.listRestart=restart||undefined;
+ return next;
+}
 export function addParagraph(doc: WriterDocument, afterId?: string): WriterDocument { const next=cloneWriterDocument(doc); const block:WriterBlock={id:crypto.randomUUID(),type:'paragraph',align:'start',runs:[{text:''}],lineSpacing:1.5,spaceAfter:8}; const index=afterId?next.blocks.findIndex(x=>x.id===afterId):-1; next.blocks.splice(index<0?next.blocks.length:index+1,0,block); return next; }
-export function splitParagraph(doc: WriterDocument, id: string, leftRuns: WriterRun[], rightRuns: WriterRun[]): WriterDocument { const next=cloneWriterDocument(doc); const index=next.blocks.findIndex(x=>x.id===id); if(index<0)return next; const source=next.blocks[index]; const left={...source,id:source.id,runs:leftRuns.length?leftRuns:[{text:''}]}; const right={...source,id:crypto.randomUUID(),runs:rightRuns.length?rightRuns:[{text:''}]}; if(source.type==='list-item' && source.ordered===undefined) right.ordered=false; next.blocks.splice(index,1,left,right); return next; }
+export function splitParagraph(doc: WriterDocument, id: string, leftRuns: WriterRun[], rightRuns: WriterRun[]): WriterDocument { const next=cloneWriterDocument(doc); const index=next.blocks.findIndex(x=>x.id===id); if(index<0)return next; const source=next.blocks[index]; const left={...source,id:source.id,runs:leftRuns.length?leftRuns:[{text:''}]}; const right={...source,id:crypto.randomUUID(),runs:rightRuns.length?rightRuns:[{text:''}]}; if(source.type==='list-item' && source.ordered===undefined) right.ordered=false; right.listRestart=undefined; next.blocks.splice(index,1,left,right); return next; }
 export function removeBlock(doc: WriterDocument,id:string):WriterDocument{const next=cloneWriterDocument(doc);if(next.blocks.length<=1)return next;next.blocks=next.blocks.filter(x=>x.id!==id);return next;}
 export function insertPageBreak(doc: WriterDocument, afterId?: string): WriterDocument { const next=cloneWriterDocument(doc); const block:WriterBlock={id:crypto.randomUUID(),type:'page-break',align:'start',runs:[]}; const index=afterId?next.blocks.findIndex(x=>x.id===afterId):-1; next.blocks.splice(index<0?next.blocks.length:index+1,0,block); return next; }
 export function insertColumnBreak(doc: WriterDocument, afterId?: string): WriterDocument { const next=cloneWriterDocument(doc); const block:WriterBlock={id:crypto.randomUUID(),type:'paragraph',align:'start',runs:[{text:''}],columnBreak:true,lineSpacing:1.5,spaceAfter:8}; const index=afterId?next.blocks.findIndex(x=>x.id===afterId):-1; next.blocks.splice(index<0?next.blocks.length:index+1,0,block); return next; }
@@ -30,7 +53,7 @@ export function patchBlockRuns(doc: WriterDocument, id: string, patch: WriterRun
 }
 export function setListOrdered(doc: WriterDocument, id: string, ordered: boolean): WriterDocument {
   const next=cloneWriterDocument(doc); const block=next.blocks.find(x=>x.id===id);
-  if(block){ block.type='list-item'; block.ordered=ordered; } return next;
+  if(block&&canApplyParagraphStyle(block)){ block.type='list-item'; block.ordered=ordered; block.listLevel=Math.min(8,Math.max(0,block.listLevel??0)); if(!ordered)block.listRestart=undefined; } return next;
 }
 export function addTableRow(doc: WriterDocument,id:string,index?:number):WriterDocument{
  const next=cloneWriterDocument(doc);const b=next.blocks.find(x=>x.id===id);if(!b?.table)return next;const cols=b.table.rows[0]?.length||1;const row=Array.from({length:cols},()=>({id:crypto.randomUUID(),runs:[{text:''}]}));const at=Math.max(0,Math.min(index??b.table.rows.length,b.table.rows.length));b.table.rows.splice(at,0,row);return next;
@@ -175,13 +198,14 @@ export function normalizeWriterDocument(doc: WriterDocument): WriterDocument {
  const source:any = doc && typeof doc === 'object' ? doc : {};
  const runs=(value:any):WriterRun[]=>Array.isArray(value)?value.slice(0,500).map((r:any)=>({text:typeof r?.text==='string'?r.text.slice(0,20000):String(r?.text??''),bold:Boolean(r?.bold),italic:Boolean(r?.italic),underline:Boolean(r?.underline),strike:Boolean(r?.strike),fontFamily:typeof r?.fontFamily==='string'?r.fontFamily.slice(0,80):undefined,fontSize:Number.isFinite(Number(r?.fontSize))?Number(r.fontSize):undefined,color:typeof r?.color==='string'?r.color:undefined,href:typeof r?.href==='string'?r.href.slice(0,4000):undefined,highlight:typeof r?.highlight==='string'?r.highlight:undefined,verticalAlign:['baseline','superscript','subscript'].includes(String(r?.verticalAlign))?String(r.verticalAlign) as any:'baseline'})): [{text:''}];
  const blocks=Array.isArray(source.blocks)?source.blocks.slice(0,5000).map((b:any,i:number)=>{
-   const type=['paragraph','title','subtitle','heading1','heading2','heading3','list-item','table','image','page-break','equation','symbol','bibliography','index','toc'].includes(String(b?.type))?String(b.type):'paragraph';
-   const block:any={id:typeof b?.id==='string'&&b.id?b.id:`block-${i+1}`,type,align:['start','center','end','justify'].includes(String(b?.align))?String(b.align):'start',direction:['auto','ltr','rtl'].includes(String(b?.direction))?String(b.direction):'auto',ordered:Boolean(b?.ordered),runs:runs(b?.runs),lineSpacing:Number.isFinite(Number(b?.lineSpacing))?Number(b.lineSpacing):undefined,spaceBefore:Number.isFinite(Number(b?.spaceBefore))?Number(b.spaceBefore):undefined,spaceAfter:Number.isFinite(Number(b?.spaceAfter))?Number(b.spaceAfter):undefined,sectionId:typeof b?.sectionId==='string'?b.sectionId:undefined};
-   if(type==='table'){const t=b?.table&&typeof b.table==='object'?b.table:{};block.table={bordered:t.bordered!==false,rows:Array.isArray(t.rows)?t.rows.slice(0,50).map((row:any)=>Array.isArray(row)?row.slice(0,20).map((c:any)=>({id:typeof c?.id==='string'&&c.id?c.id:crypto.randomUUID(),runs:runs(c?.runs),align:['start','center','end'].includes(String(c?.align))?String(c.align):'start',verticalAlign:['top','middle','bottom'].includes(String(c?.verticalAlign))?String(c.verticalAlign):'top'})):[]):[]};}
+   const type=['paragraph','title','subtitle','heading1','heading2','heading3','quote','code','list-item','table','image','page-break','equation','symbol','bibliography','index','toc','form-field'].includes(String(b?.type))?String(b.type):'paragraph';
+   const block:any={id:typeof b?.id==='string'&&b.id?b.id:`block-${i+1}`,type,align:['start','center','end','justify'].includes(String(b?.align))?String(b.align):'start',direction:['auto','ltr','rtl'].includes(String(b?.direction))?String(b.direction):'auto',ordered:Boolean(b?.ordered),listLevel:Math.min(8,Math.max(0,Number(b?.listLevel)||0)),listRestart:Boolean(b?.listRestart),indentLeftMm:Number.isFinite(Number(b?.indentLeftMm))?Number(b.indentLeftMm):undefined,indentRightMm:Number.isFinite(Number(b?.indentRightMm))?Number(b.indentRightMm):undefined,firstLineIndentMm:Number.isFinite(Number(b?.firstLineIndentMm))?Number(b.firstLineIndentMm):undefined,keepWithNext:Boolean(b?.keepWithNext),pageBreakBefore:Boolean(b?.pageBreakBefore),columnBreak:Boolean(b?.columnBreak),runs:runs(b?.runs),lineSpacing:Number.isFinite(Number(b?.lineSpacing))?Number(b.lineSpacing):undefined,spaceBefore:Number.isFinite(Number(b?.spaceBefore))?Number(b.spaceBefore):undefined,spaceAfter:Number.isFinite(Number(b?.spaceAfter))?Number(b.spaceAfter):undefined,sectionId:typeof b?.sectionId==='string'?b.sectionId:undefined};
+   if(type==='table'){const t=b?.table&&typeof b.table==='object'?b.table:{};block.table={bordered:t.bordered!==false,headerRows:Number.isFinite(Number(t.headerRows))?Number(t.headerRows):0,repeatHeaderRow:Boolean(t.repeatHeaderRow),allowRowBreak:t.allowRowBreak!==false,borders:t.borders,rows:Array.isArray(t.rows)?t.rows.slice(0,50).map((row:any)=>Array.isArray(row)?row.slice(0,20).map((c:any)=>({id:typeof c?.id==='string'&&c.id?c.id:crypto.randomUUID(),runs:runs(c?.runs),align:['start','center','end'].includes(String(c?.align))?String(c.align):'start',verticalAlign:['top','middle','bottom'].includes(String(c?.verticalAlign))?String(c.verticalAlign):'top',colSpan:Math.max(1,Number(c?.colSpan)||1),rowSpan:Math.max(1,Number(c?.rowSpan)||1),hidden:Boolean(c?.hidden)})):[]):[]};}
+   if(type==='form-field'&&b?.formField&&typeof b.formField==='object'){const f=b.formField;block.formField={id:typeof f.id==='string'?f.id:crypto.randomUUID(),kind:['text','checkbox','date','dropdown'].includes(String(f.kind))?String(f.kind):'text',label:typeof f.label==='string'?f.label.slice(0,200):'Field',options:Array.isArray(f.options)?f.options.filter((x:any)=>typeof x==='string').map((x:string)=>x.slice(0,200)).slice(0,100):undefined,value:f.kind==='checkbox'?Boolean(f.value):typeof f.value==='string'?f.value.slice(0,2000):'',required:Boolean(f.required)};}
    if(type==='image'&&b?.image&&typeof b.image==='object') block.image={...b.image,src:typeof b.image.src==='string'?b.image.src:'',alt:typeof b.image.alt==='string'?b.image.alt:''};
    return block as WriterBlock;
  }):[{id:'p1',type:'paragraph',align:'start',runs:[{text:''}]} as WriterBlock];
- const safe:any={...source, schema:7,type:'WRITER',title:typeof source.title==='string'?source.title:'Untitled document',language:['ar','en','mixed'].includes(String(source.language))?source.language:'mixed',blocks,review:source.review&&typeof source.review==='object'?source.review:{trackChanges:false,comments:[],changes:[],snapshots:[]},citations:Array.isArray(source.citations)?source.citations:[],citationSources:Array.isArray(source.citationSources)?source.citationSources:[],citationStyle:['numeric','apa','mla','chicago'].includes(String(source.citationStyle))?source.citationStyle:'numeric',captions:Array.isArray(source.captions)?source.captions:[],crossReferences:Array.isArray(source.crossReferences)?source.crossReferences:[],indexEntries:Array.isArray(source.indexEntries)?source.indexEntries:[],bookmarks:Array.isArray(source.bookmarks)?source.bookmarks:[],sections:Array.isArray(source.sections)?source.sections:[]};
+ const safe:any={...source, schema:7,type:'WRITER',title:typeof source.title==='string'?source.title:'Untitled document',language:['ar','en','mixed'].includes(String(source.language))?source.language:'mixed',blocks,review:source.review&&typeof source.review==='object'?source.review:{trackChanges:false,comments:[],changes:[],snapshots:[]},citations:Array.isArray(source.citations)?source.citations:[],citationSources:Array.isArray(source.citationSources)?source.citationSources:[],citationStyle:['numeric','apa','mla','chicago'].includes(String(source.citationStyle))?source.citationStyle:'numeric',captions:Array.isArray(source.captions)?source.captions:[],crossReferences:Array.isArray(source.crossReferences)?source.crossReferences:[],indexEntries:Array.isArray(source.indexEntries)?source.indexEntries:[],bookmarks:Array.isArray(source.bookmarks)?source.bookmarks:[],sections:Array.isArray(source.sections)?source.sections:[],footnotes:Array.isArray(source.footnotes)?source.footnotes:[],endnotes:Array.isArray(source.endnotes)?source.endnotes:[],customDictionary:Array.isArray(source.customDictionary)?source.customDictionary.filter((x:any)=>typeof x==='string').slice(0,2000):[]};
  let next = safe as WriterDocument;
  try { next = rebuildCitationDisplay(next); } catch { /* keep normalized source */ }
  try { next = rebuildTableOfContents(next); } catch { /* keep normalized source */ }
@@ -212,6 +236,36 @@ export function rebuildIndex(doc: WriterDocument): WriterDocument {
 export function updateImage(doc: WriterDocument, id:string, patch: NonNullable<WriterBlock['image']>):WriterDocument { const next=cloneWriterDocument(doc); const b=next.blocks.find(x=>x.id===id); if(b?.image) b.image={...b.image,...patch}; return next; }
 export function updateTableOptions(doc: WriterDocument, id:string, patch: NonNullable<WriterBlock['table']>):WriterDocument { const next=cloneWriterDocument(doc); const b=next.blocks.find(x=>x.id===id); if(b?.table) b.table={...b.table,...patch}; return next; }
 export function setTableCellVerticalAlign(doc: WriterDocument,id:string,row:number,col:number,verticalAlign:'top'|'middle'|'bottom'):WriterDocument { const next=cloneWriterDocument(doc); const c=next.blocks.find(x=>x.id===id)?.table?.rows[row]?.[col]; if(c) c.verticalAlign=verticalAlign; return next; }
+export function setTableCellAlignment(doc: WriterDocument,id:string,refs:Array<{row:number;col:number}>,align:'start'|'center'|'end'):WriterDocument {
+ const next=cloneWriterDocument(doc); const table=next.blocks.find(x=>x.id===id)?.table; if(!table)return next;
+ for(const ref of refs){ const cell=table.rows[ref.row]?.[ref.col]; if(cell&&!cell.hidden)cell.align=align; }
+ return next;
+}
+export function duplicateTableRow(doc: WriterDocument,id:string,index:number):WriterDocument {
+ const next=cloneWriterDocument(doc); const table=next.blocks.find(x=>x.id===id)?.table; if(!table||!table.rows.length)return next;
+ const at=Math.max(0,Math.min(index,table.rows.length-1));
+ const copy=table.rows[at].map(cell=>({...JSON.parse(JSON.stringify(cell)),id:crypto.randomUUID()}));
+ table.rows.splice(at+1,0,copy); return next;
+}
+function tableCellSortKey(cell:{runs:WriterRun[]}): {num:number|null;text:string} {
+ const text=cell.runs.map(r=>r.text).join('').trim();
+ const num=Number(text.replace(/[,\s]/g,''));
+ return {num:text!==''&&Number.isFinite(num)?num:null,text};
+}
+/** Sort body rows by a column; header rows stay pinned. Numeric-aware, locale collation. */
+export function sortTableRows(doc: WriterDocument,id:string,col:number,direction:'asc'|'desc'='asc'):WriterDocument {
+ const next=cloneWriterDocument(doc); const table=next.blocks.find(x=>x.id===id)?.table; if(!table||table.rows.length<2)return next;
+ const headerCount=Math.min(table.headerRows||0,table.rows.length);
+ const head=table.rows.slice(0,headerCount); const body=table.rows.slice(headerCount);
+ const sign=direction==='desc'?-1:1;
+ body.sort((a,b)=>{
+  const ka=tableCellSortKey(a[col]??{runs:[]}); const kb=tableCellSortKey(b[col]??{runs:[]});
+  if(ka.num!==null&&kb.num!==null)return sign*(ka.num-kb.num);
+  if(ka.num!==null)return -sign; if(kb.num!==null)return sign;
+  return sign*ka.text.localeCompare(kb.text,undefined,{numeric:true,sensitivity:'base'});
+ });
+ table.rows=[...head,...body]; return next;
+}
 export function addNestedTable(doc: WriterDocument,id:string,row:number,col:number,rows=2,cols=2):WriterDocument { const next=cloneWriterDocument(doc); const c=next.blocks.find(x=>x.id===id)?.table?.rows[row]?.[col]; if(!c)return next; c.nestedTable={bordered:true,rows:Array.from({length:rows},()=>Array.from({length:cols},()=>({id:crypto.randomUUID(),runs:[{text:''}],verticalAlign:'top' as const}))) }; return next; }
 
 export type TableCellRef = { row: number; col: number };

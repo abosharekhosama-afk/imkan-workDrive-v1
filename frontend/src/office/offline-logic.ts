@@ -41,6 +41,7 @@ export function diffSheetDocument(previous: any, next: any): OfficeOperationPatc
   const patches: OfficeOperationPatch[] = [];
   if (previous?.title !== next?.title) patches.push({ op: 'set', path: '/title', value: next?.title ?? 'Untitled spreadsheet' });
   if (previous?.activeSheet !== next?.activeSheet) patches.push({ op: 'set', path: '/activeSheet', value: next?.activeSheet });
+  if (!officeEqual(previous?.automation, next?.automation)) patches.push({ op: 'set', path: '/automation', value: next?.automation ?? null });
 
   const prevSheets: any[] = Array.isArray(previous?.sheets) ? previous.sheets : [];
   const nextSheets: any[] = Array.isArray(next?.sheets) ? next.sheets : [];

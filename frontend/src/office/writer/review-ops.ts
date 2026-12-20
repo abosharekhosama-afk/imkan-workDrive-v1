@@ -8,7 +8,7 @@ import {
   replyComment,
   toggleCommentResolved,
   toggleTrackChanges,
-} from './review';
+} from './review.ts';
 
 export function pendingChanges(doc: WriterDocument): WriterChange[] {
   return (doc.review?.changes ?? []).filter((c) => c.status === 'pending');

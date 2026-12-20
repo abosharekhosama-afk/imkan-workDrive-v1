@@ -1,6 +1,6 @@
 import type { WriterDocument, WriterPageSettings, WriterSection } from './model';
-import { insertSectionBreak, updatePageSettings, updateSection } from './commands';
-import { pageDimensionsMm } from './print-layout';
+import { insertSectionBreak, updatePageSettings, updateSection } from './commands.ts';
+import { pageDimensionsMm } from './print-layout.ts';
 
 export type PageSetupForm = {
   size: WriterPageSettings['size'];
@@ -97,7 +97,7 @@ export function pageSetupFormFromDoc(doc: WriterDocument): PageSetupForm {
 }
 
 /** Apply page-level setup (document default margins/headers). */
-export function applyDocumentPageSetup(doc: WriterDocument, form: PageSetupForm): WriterDocument {
+export function applyDocumentPageSetup(doc: WriterDocument, form: PageSetupForm, propagateHeaders = true): WriterDocument {
   const patch = normalizePageSettings({
     size: form.size,
     orientation: form.orientation,
@@ -121,7 +121,24 @@ export function applyDocumentPageSetup(doc: WriterDocument, form: PageSetupForm)
     evenHeader: form.evenHeader,
     evenFooter: form.evenFooter,
   } as any);
-  return updatePageSettings(doc, patch);
+  const next = updatePageSettings(doc, propagateHeaders ? patch : { ...patch, header: doc.page.header, footer: doc.page.footer, firstHeader: doc.page.firstHeader, firstFooter: doc.page.firstFooter, oddHeader: doc.page.oddHeader, oddFooter: doc.page.oddFooter, evenHeader: doc.page.evenHeader, evenFooter: doc.page.evenFooter, differentFirstPage: doc.page.differentFirstPage, differentOddEven: doc.page.differentOddEven });
+  // Document-level setup is global: section header/footer copies must not
+  // shadow it (rendering prefers section values), so propagate the header
+  // fields and first/odd-even flags to every section.
+  if (propagateHeaders) next.sections = next.sections.map((section) => ({
+    ...section,
+    header: patch.header,
+    footer: patch.footer,
+    firstHeader: patch.firstHeader,
+    firstFooter: patch.firstFooter,
+    oddHeader: patch.oddHeader,
+    oddFooter: patch.oddFooter,
+    evenHeader: patch.evenHeader,
+    evenFooter: patch.evenFooter,
+    differentFirstPage: patch.differentFirstPage,
+    differentOddEven: patch.differentOddEven,
+  }));
+  return next;
 }
 
 /** Apply section break + section-local headers/columns (Zoho section setup). */
@@ -146,8 +163,8 @@ export function applySectionPageSetup(doc: WriterDocument, afterBlockId: string 
     pageNumberStart: clamp(form.pageNumberStart, 1, 99999, 1),
     pageNumberFormat: form.pageNumberFormat,
   } as Partial<WriterSection>);
-  // Also refresh document-level defaults for margins/size
-  next = applyDocumentPageSetup(next, form);
+  // Also refresh document-level margins/size (not headers: section-local).
+  next = applyDocumentPageSetup(next, form, false);
   return next;
 }
 

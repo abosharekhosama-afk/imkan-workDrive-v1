@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { officeEditorHref, officeExtensionOf, resolveOfficeEditorSegment } from "./office-editor-route.ts";
+import { normalizeEditorPathToUniver, officeEditorHref, officeExtensionOf, officeOpenErrorMessage, resolveOfficeEditorSegment, univerOfficeEditorHref, unsupportedOfficeFormatMessage } from "./office-editor-route.ts";
 
 test("IMKAN Office document type decides the editor", () => {
   assert.equal(resolveOfficeEditorSegment({ documentType: "WRITER" }), "writer");
@@ -33,7 +33,8 @@ test("extension and mime type are only fallback signals", () => {
 
 test("documents that IMKAN Office cannot edit resolve to null", () => {
   assert.equal(resolveOfficeEditorSegment({}), null);
-  assert.equal(resolveOfficeEditorSegment({ fileName: "Notes.txt", mimeType: "text/plain" }), null);
+  assert.equal(resolveOfficeEditorSegment({ fileName: "Notes.txt", mimeType: "text/plain" }), "writer");
+  assert.equal(resolveOfficeEditorSegment({ fileName: "Data.csv", mimeType: "text/csv" }), "sheet");
   assert.equal(resolveOfficeEditorSegment({ documentType: null, extension: "pdf" }), null);
   assert.equal(resolveOfficeEditorSegment({ documentType: "UNKNOWN", fileName: "Archive.zip" }), null);
 });
@@ -49,7 +50,9 @@ test("officeEditorHref builds an existing editor route or nothing", () => {
   );
   assert.equal(officeEditorHref({ fileId: "f3", documentType: "WRITER" }), "/office/writer/f3");
   assert.equal(officeEditorHref({ fileId: "f4", fileName: "Report.docx" }), "/office/writer/f4");
-  assert.equal(officeEditorHref({ fileId: "f5", fileName: "Report.txt" }), null);
+  assert.equal(officeEditorHref({ fileId: "f5", fileName: "Report.txt" }), "/office/writer/f5");
+  assert.equal(officeEditorHref({ fileId: "f6", fileName: "Data.csv" }), "/office/sheet/f6");
+  assert.equal(officeEditorHref({ fileId: "f7", fileName: "Deck.pptx" }), "/office/show/f7");
   assert.equal(officeEditorHref({ fileId: null, documentType: "WRITER" }), null);
   assert.equal(officeEditorHref({ fileId: "   ", documentType: "WRITER" }), null);
 });
@@ -75,4 +78,26 @@ test("Template Edit Content routes through the shared editor contract", () => {
     assert.match(source, /officeEditorHref/, `${page} must use the shared Office editor contract`);
     assert.doesNotMatch(source, /created\.office\?\.type === 'SHEET'/, `${page} must not inline the editor decision`);
   }
+});
+
+test("Univer is disabled: engine is ignored and legacy Univer paths rewrite to IMKAN Office", () => {
+  assert.equal(officeEditorHref({ fileId: "f1", documentType: "WRITER", engine: "univer" }), "/office/writer/f1");
+  assert.equal(univerOfficeEditorHref({ fileId: "f2", documentType: "SHEET" }), "/office/sheet/f2");
+  assert.equal(normalizeEditorPathToUniver("/office/writer/f3"), "/office/writer/f3");
+  assert.equal(normalizeEditorPathToUniver("/office/sheet/f4?engine=univer"), "/office/sheet/f4");
+  assert.equal(normalizeEditorPathToUniver("/office/univer/f5?kind=show&engine=univer"), "/office/show/f5");
+  assert.equal(normalizeEditorPathToUniver("/office/univer/f6"), "/office/writer/f6");
+  assert.equal(
+    normalizeEditorPathToUniver("/office/univer/f7?kind=sheet&engine=univer&templateId=t1"),
+    "/office/sheet/f7?templateId=t1",
+  );
+  assert.equal(normalizeEditorPathToUniver("/files"), "/files");
+});
+
+test("legacy formats get an honest unsupported message, never a blank open", () => {
+  assert.match(unsupportedOfficeFormatMessage("old.doc", false) ?? "", /not supported.*blank document.*DOCX/);
+  assert.match(unsupportedOfficeFormatMessage("old.xls", true) ?? "", /غير مدعومة/);
+  assert.equal(unsupportedOfficeFormatMessage("new.docx", false), null);
+  assert.match(officeOpenErrorMessage("OFFICE_UNSUPPORTED_FORMAT: Legacy format .ppt", false) ?? "", /PPTX/);
+  assert.match(officeOpenErrorMessage("OFFICE_CONVERSION_FAILED", true) ?? "", /لم يُفتح كمستند فارغ/);
 });

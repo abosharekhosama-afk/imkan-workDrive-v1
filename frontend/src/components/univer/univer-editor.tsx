@@ -105,6 +105,7 @@ async function bootUniver(
   kind: UniverEditorKind,
   title: string,
   initialSnapshot: Record<string, unknown> | null | undefined,
+  onMutation?: () => void,
 ): Promise<BootResult> {
   const core = await import('@univerjs/core');
   const { LocaleType, mergeLocales, Univer, UniverInstanceType } = core;
@@ -277,8 +278,28 @@ async function bootUniver(
     }
   };
 
+  // Dirty only on real document mutations (CommandType.MUTATION = 2), not on
+  // navigation clicks / pointerup. Falls back to keydown if the injector or
+  // command service is unavailable in this Univer build.
+  let mutationDisposer: { dispose?: () => void } | undefined;
+  let fallbackKeyHandler: (() => void) | undefined;
+  try {
+    const commandService = (univer as any).__getInjector?.().get((core as any).ICommandService);
+    if (commandService?.onCommandExecuted) {
+      mutationDisposer = commandService.onCommandExecuted((info: any) => {
+        if (info?.type === 2 || /mutation/i.test(String(info?.id ?? ''))) onMutation?.();
+      });
+    }
+  } catch { /* fallback below */ }
+  if (!mutationDisposer) {
+    fallbackKeyHandler = () => onMutation?.();
+    container.addEventListener('keydown', fallbackKeyHandler);
+  }
+
   return {
     dispose: () => {
+      try { mutationDisposer?.dispose?.(); } catch { /* ignore */ }
+      if (fallbackKeyHandler) container.removeEventListener('keydown', fallbackKeyHandler);
       try {
         univer.dispose();
       } catch {
@@ -318,19 +339,14 @@ export const UniverEditor = forwardRef<UniverEditorHandle, UniverEditorProps>(fu
     setErrorMessage(null);
     bootRef.current = null;
 
-    bootUniver(el, kind, title ?? '', initialSnapshot)
+    bootUniver(el, kind, title ?? '', initialSnapshot, () => onDirty?.())
       .then((api) => {
         if (cancelled) {
           api.dispose();
           return;
         }
         bootRef.current = api;
-        const markDirty = () => onDirty?.();
-        el.addEventListener('keydown', markDirty);
-        el.addEventListener('pointerup', markDirty);
         disposer = () => {
-          el.removeEventListener('keydown', markDirty);
-          el.removeEventListener('pointerup', markDirty);
           api.dispose();
         };
         setStatus('ready');

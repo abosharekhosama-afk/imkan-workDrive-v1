@@ -15,7 +15,7 @@ describe('IMKAN Show Phase 12 — PPTX import contract', () => {
     expect(source).toContain('textDirection');
     expect(source).toContain('fontFamily');
     expect(source).toContain('bold:Boolean(first.bold)');
-    expect(source).toContain('rotation:(/<a:xfrm');
+    expect(source).toContain('Number(rotMatch[1])/60000');
   });
 
   it('imports shapes, connector lines, images and editable tables', () => {

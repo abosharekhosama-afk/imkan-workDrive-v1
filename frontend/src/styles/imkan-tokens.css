@@ -83,3 +83,61 @@ body {
 [data-office-direction="ltr"] {
   direction: ltr;
 }
+
+/* ── IMKAN Office unified shell (Phase 1) ─────────────────────────────────
+   Charcoal/blue reference style shared by Writer, Sheet and Show top bars
+   and the common status bar. Diagonal-cut app chip echoes the public
+   redesign without touching editor canvases. */
+:root {
+  --imkan-office-charcoal: #232a31;
+  --imkan-office-charcoal-2: #2b333b;
+  --imkan-office-blue: var(--imkan-color-primary);
+  --imkan-office-on-charcoal: #eef2f7;
+  --imkan-office-on-charcoal-muted: #aeb9c6;
+}
+.imkan-office-topbar {
+  background: linear-gradient(100deg, var(--imkan-office-charcoal) 0 72%, var(--imkan-office-charcoal-2) 72% 100%);
+  color: var(--imkan-office-on-charcoal);
+  border-bottom: 2px solid var(--imkan-office-blue);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.imkan-office-topbar::-webkit-scrollbar { display: none; }
+.imkan-office-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  background: var(--imkan-office-charcoal);
+  color: var(--imkan-office-on-charcoal-muted);
+  border-top: 2px solid var(--imkan-office-blue);
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.imkan-office-statusbar-app {
+  background: var(--imkan-office-blue);
+  color: #fff;
+  font-weight: 700;
+  padding: 2px 12px 2px 8px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+[dir="rtl"] .imkan-office-statusbar-app {
+  padding: 2px 8px 2px 12px;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+}
+.imkan-office-statusbar-save { display: inline-flex; align-items: center; gap: 5px; color: var(--imkan-office-on-charcoal); }
+.imkan-office-statusbar-dot { width: 7px; height: 7px; border-radius: 999px; background: #f59e0b; }
+.imkan-office-statusbar-save.is-saved .imkan-office-statusbar-dot { background: #22c55e; }
+.imkan-office-statusbar-save.is-saving .imkan-office-statusbar-dot { background: var(--imkan-office-blue); }
+.imkan-office-statusbar-spacer { flex: 1; min-width: 4px; }
+.imkan-office-statusbar-detail { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .imkan-office-statusbar { gap: 8px; padding: 0 6px; font-size: 10px; }
+  .imkan-office-statusbar-detail { display: none; }
+}
+@media print { .imkan-office-statusbar, .imkan-office-topbar { display: none; } }

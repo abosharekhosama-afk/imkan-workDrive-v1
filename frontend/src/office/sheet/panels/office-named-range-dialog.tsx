@@ -7,6 +7,7 @@ import { validateNamedRangeName, validateNamedRangeReference } from '../named-ra
 
 type OfficeNamedRangeDialogProps = {
   open: boolean;
+  ar?: boolean;
   defaultRange: string;
   sheetId: string;
   ranges: NamedRange[];
@@ -20,6 +21,7 @@ const inputClass = 'mt-1 h-8 w-full rounded border border-[#d4d7da] px-2 text-[1
 
 export function OfficeNamedRangeDialog({
   open,
+  ar,
   defaultRange,
   sheetId,
   ranges,
@@ -28,6 +30,7 @@ export function OfficeNamedRangeDialog({
   onUpdate,
   onDelete,
 }: OfficeNamedRangeDialogProps) {
+  const t = (en: string, arText: string) => (ar ? arText : en);
   const [name, setName] = useState('SalesData');
   const [reference, setReference] = useState(defaultRange);
   const [selected, setSelected] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export function OfficeNamedRangeDialog({
     const nameError = validateNamedRangeName(name, ranges, selected ?? undefined);
     const refError = validateNamedRangeReference(reference);
     if (nameError || refError) {
-      setError(nameError ?? refError ?? 'Invalid named range');
+      setError(ar ? 'نطاق مسمى غير صالح' : (nameError ?? refError ?? 'Invalid named range'));
       return;
     }
     if (selected) onUpdate(selected, { name, reference });
@@ -54,8 +57,8 @@ export function OfficeNamedRangeDialog({
   };
 
   return (
-    <OfficeModal open={open} onClose={onClose} title="Named Ranges" panelClassName="max-w-[480px]">
-      <div className="space-y-3 p-4 text-[13px]">
+    <OfficeModal open={open} onClose={onClose} title={t('Named Ranges', 'النطاقات المسماة')} panelClassName="max-w-[480px]">
+      <div className="space-y-3 p-4 text-[13px]" dir={ar ? 'rtl' : 'ltr'}>
         {ranges.length ? (
           <div className="max-h-[120px] overflow-auto rounded border">
             {ranges.map((r) => (
@@ -71,20 +74,20 @@ export function OfficeNamedRangeDialog({
             ))}
           </div>
         ) : null}
-        <label className="block">Name<input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></label>
-        <label className="block">Range<input value={reference} onChange={(e) => setReference(e.target.value)} className={inputClass} /></label>
+        <label className="block">{t('Name', 'الاسم')}<input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></label>
+        <label className="block">{t('Range', 'النطاق')}<input value={reference} onChange={(e) => setReference(e.target.value)} className={inputClass} /></label>
         {error ? <div className="text-[12px] text-red-600">{error}</div> : null}
         <div className="flex justify-between gap-2 pt-2">
           <div>
             {selected ? (
               <button type="button" className="rounded border border-red-200 px-3 py-1.5 text-[12px] text-red-600" onClick={() => { onDelete(selected); onClose(); }}>
-                Delete
+                {t('Delete', 'حذف')}
               </button>
             ) : null}
           </div>
           <div className="flex gap-2">
-            <button type="button" className="rounded border px-3 py-1.5" onClick={onClose}>Cancel</button>
-            <button type="button" className="rounded bg-[var(--wd-primary)] px-3 py-1.5 text-white" onClick={submit}>{selected ? 'Update' : 'Create'}</button>
+            <button type="button" className="rounded border px-3 py-1.5" onClick={onClose}>{t('Cancel', 'إلغاء')}</button>
+            <button type="button" className="rounded bg-[var(--wd-primary)] px-3 py-1.5 text-white" onClick={submit}>{selected ? t('Update', 'تحديث') : t('Create', 'إنشاء')}</button>
           </div>
         </div>
       </div>

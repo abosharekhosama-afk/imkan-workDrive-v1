@@ -7,12 +7,26 @@ export type FindMatch = {
   text: string;
   /** Present when the match is inside a table cell. */
   cell?: { row: number; col: number };
+  /** Capture groups when the search ran in regex mode ($1.. in replacement). */
+  groups?: string[];
 };
 
 export type FindOptions = {
   caseSensitive?: boolean;
   wholeWord?: boolean;
+  /** Treat the query as a regular expression; replacement may use $1..$9 and $$. */
+  regex?: boolean;
 };
+
+export function isValidFindPattern(query: string, options: FindOptions = {}): boolean {
+  if (!options.regex) return true;
+  try {
+    new RegExp(query, options.caseSensitive ? 'g' : 'gi');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function runsText(runs: WriterRun[] | undefined): string {
   return (runs ?? []).map((r) => r.text || '').join('');
@@ -43,6 +57,32 @@ function scanText(
   if (!q) return [];
   const caseSensitive = Boolean(options.caseSensitive);
   const wholeWord = Boolean(options.wholeWord);
+  if (options.regex) {
+    let pattern: RegExp;
+    try {
+      pattern = new RegExp(q, caseSensitive ? 'g' : 'gi');
+    } catch {
+      return [];
+    }
+    const out: FindMatch[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        pattern.lastIndex += 1;
+        continue;
+      }
+      if (!wholeWord || isWholeWordMatch(text, m.index, m[0].length)) {
+        out.push({
+          ...base,
+          start: m.index,
+          end: m.index + m[0].length,
+          text: m[0],
+          groups: m.slice(1).map((g) => g ?? ''),
+        });
+      }
+    }
+    return out;
+  }
   const needle = caseSensitive ? q : q.toLocaleLowerCase();
   const haystack = caseSensitive ? text : text.toLocaleLowerCase();
   const out: FindMatch[] = [];
@@ -68,7 +108,7 @@ export function findMatches(doc: WriterDocument, query: string, caseSensitiveOrO
     typeof caseSensitiveOrOptions === 'boolean'
       ? { caseSensitive: caseSensitiveOrOptions }
       : caseSensitiveOrOptions || {};
-  const q = query.trim();
+  const q = options.regex ? query : query.trim();
   if (!q) return [];
   const out: FindMatch[] = [];
   for (const block of doc.blocks) {
@@ -165,7 +205,15 @@ function replaceInRuns(runs: WriterRun[], start: number, end: number, replacemen
   return merged;
 }
 
-function applyMatchReplace(doc: WriterDocument, match: FindMatch, replacement: string): WriterDocument {
+function expandReplacement(replacement: string, match: FindMatch): string {
+  if (!match.groups) return replacement;
+  return replacement.replace(/\$\$|\$([1-9])/g, (whole, digit) =>
+    whole === '$$' ? '$' : match.groups?.[Number(digit) - 1] ?? '',
+  );
+}
+
+function applyMatchReplace(doc: WriterDocument, match: FindMatch, rawReplacement: string): WriterDocument {
+  const replacement = expandReplacement(rawReplacement, match);
   const next = JSON.parse(JSON.stringify(doc)) as WriterDocument;
   const block = next.blocks.find((b) => b.id === match.blockId);
   if (!block) return next;

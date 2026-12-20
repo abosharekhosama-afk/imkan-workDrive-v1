@@ -9,5 +9,5 @@ import { TemplatesModule } from '../templates/templates.module';
 import { OfficeEmailModule } from '../office-email/office-email.module';
 import { CloudImportModule } from '../cloud-import/cloud-import.module';
 import { MetadataModule } from '../metadata/metadata.module';
-@Module({ imports: [SharesModule, ConnectionsModule, OfficeEmailModule, forwardRef(() => TemplatesModule), forwardRef(() => CloudImportModule), forwardRef(() => MetadataModule)], controllers: [WorkflowsController], providers: [WorkflowsService, WorkflowEngineService, CustomFunctionExecutor], exports: [WorkflowEngineService] })
+@Module({ imports: [SharesModule, ConnectionsModule, OfficeEmailModule, forwardRef(() => TemplatesModule), forwardRef(() => CloudImportModule), forwardRef(() => MetadataModule)], controllers: [WorkflowsController], providers: [WorkflowsService, WorkflowEngineService, CustomFunctionExecutor], exports: [WorkflowEngineService, WorkflowsService] })
 export class WorkflowsModule {}

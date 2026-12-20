@@ -7,11 +7,14 @@ import {
   removeBlock,
   removeTableColumn,
   removeTableRow,
+  setTableCellAlignment,
   setTableCellVerticalAlign,
+  sortTableRows,
+  duplicateTableRow,
   splitTableCell,
   toggleTableBorders,
   updateTableOptions,
-} from './commands';
+} from './commands.ts';
 
 export type TableCellRef = { row: number; col: number };
 
@@ -30,6 +33,12 @@ export type TableActionId =
   | 'valign-top'
   | 'valign-middle'
   | 'valign-bottom'
+  | 'align-start'
+  | 'align-center'
+  | 'align-end'
+  | 'sort-asc'
+  | 'sort-desc'
+  | 'duplicate-row'
   | 'select-all';
 
 function primaryCell(selection: TableCellRef[]): TableCellRef {
@@ -124,6 +133,19 @@ export function applyTableAction(
       }
       return { document: next, selection };
     }
+    case 'align-start':
+    case 'align-center':
+    case 'align-end': {
+      const align = action === 'align-start' ? 'start' : action === 'align-center' ? 'center' : 'end';
+      const targets = selection.length ? selection : [anchor];
+      return { document: setTableCellAlignment(doc, blockId, targets, align), selection };
+    }
+    case 'sort-asc':
+      return { document: sortTableRows(doc, blockId, anchor.col, 'asc'), selection };
+    case 'sort-desc':
+      return { document: sortTableRows(doc, blockId, anchor.col, 'desc'), selection };
+    case 'duplicate-row':
+      return { document: duplicateTableRow(doc, blockId, extent.row), selection };
     case 'select-all': {
       const all: TableCellRef[] = [];
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) all.push({ row: r, col: c });

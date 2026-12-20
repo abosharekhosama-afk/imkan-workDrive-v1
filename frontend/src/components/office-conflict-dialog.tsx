@@ -39,7 +39,7 @@ export function OfficeConflictDialog({conflict,queuedCount,ar=false,canKeepLocal
   const [choices, setChoices] = useState<Record<string, WriterConflictChoice>>(() => Object.fromEntries(entries.map(entry => [entry.id, entry.defaultChoice])));
   const hasConflicts = entries.some(entry => entry.conflict);
   const localCount = entries.filter(entry => choices[entry.id] === 'local').length;
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true">
+  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" aria-label={ar?'تعارض مزامنة Office':'Office sync conflict'}>
     <div className="w-full max-w-2xl overflow-hidden rounded-xl bg-white shadow-2xl" dir={ar?'rtl':'ltr'}>
       <div className="border-b px-5 py-4">
         <div className="text-base font-semibold">{ar?'تعارض مزامنة Office':'Office sync conflict'}</div>

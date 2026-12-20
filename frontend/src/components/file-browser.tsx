@@ -983,10 +983,10 @@ export function FileBrowser({
     onMarkFinal: () => { void runControl(singleFile.id, "mark-final"); },
     onEnableEditing: () => { void runControl(singleFile.id, "enable-editing"); },
     onOpenInOffice: officeEditorPath(singleFile.id, singleFile.name, singleFile.mimeType) ? () => {
-      // Standard Office files open in Univer; native .imkan files stay on IMKAN Office.
+      // Office files open in IMKAN Office (Univer disabled by owner decision, code retained).
       window.location.assign(officeEditorPath(singleFile.id, singleFile.name, singleFile.mimeType)!);
     } : undefined,
-    onConvertToOffice: undefined, // IMKAN Office not activated — Univer is primary
+    onConvertToOffice: undefined,
   } : undefined;
   const singleControl: FileControlState | undefined = singleFile ? { status: singleFile.status, isFinal: singleFile.isFinal, checkedOutById: singleFile.checkedOutById } : undefined;
 

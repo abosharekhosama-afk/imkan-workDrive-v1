@@ -24,6 +24,7 @@ const HANDLE_CLASS: Record<ResizeHandle, string> = {
 };
 
 type SheetChartOverlayProps = {
+  ar?: boolean;
   sheet: Sheet;
   workbook: Workbook;
   charts: SheetChart[];
@@ -37,6 +38,7 @@ type SheetChartOverlayProps = {
 };
 
 function SheetChartOverlayInner({
+  ar,
   sheet,
   workbook,
   charts,
@@ -141,9 +143,9 @@ function SheetChartOverlayInner({
               <span className="truncate text-[11px] font-semibold text-[#30343b]">{chart.title}</span>
               <div className="flex items-center gap-1">
                 {selected ? (
-                  <button type="button" className="rounded px-1.5 text-[10px] text-[#185abd] hover:bg-[#e8edf3]" onClick={(e) => { e.stopPropagation(); onEditChart(chart.id); }}>Edit</button>
+                  <button type="button" className="rounded px-1.5 text-[10px] text-[#185abd] hover:bg-[#e8edf3]" onClick={(e) => { e.stopPropagation(); onEditChart(chart.id); }}>{ar ? 'تحرير' : 'Edit'}</button>
                 ) : null}
-                <button type="button" aria-label="Delete chart" className="text-[12px] text-red-600 hover:underline" onClick={(e) => { e.stopPropagation(); onDeleteChart(chart.id); }}>×</button>
+                <button type="button" aria-label={ar ? 'حذف المخطط' : 'Delete chart'} className="text-[12px] text-red-600 hover:underline" onClick={(e) => { e.stopPropagation(); onDeleteChart(chart.id); }}>×</button>
               </div>
             </div>
             <div className="h-[calc(100%-28px)] overflow-hidden p-1" dangerouslySetInnerHTML={{ __html: markup.get(chart.id) ?? '' }} />

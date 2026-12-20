@@ -1,4 +1,5 @@
 import { visibleMarkupText } from '../markup-text-logic.ts';
+import type { OfficeAutomation } from '../collab/collab-logic.ts';
 
 export type WriterRun = {
   text: string;
@@ -61,7 +62,10 @@ export type WriterReview = {
   displayMode?: 'simple' | 'all' | 'original';
   markupColor?: string;
 };
-export type WriterBlockType = 'paragraph' | 'title' | 'subtitle' | 'heading1' | 'heading2' | 'heading3' | 'list-item' | 'table' | 'image' | 'page-break' | 'equation' | 'symbol' | 'bibliography' | 'index' | 'toc';
+export type WriterBlockType = 'paragraph' | 'title' | 'subtitle' | 'heading1' | 'heading2' | 'heading3' | 'quote' | 'code' | 'list-item' | 'table' | 'image' | 'page-break' | 'equation' | 'symbol' | 'bibliography' | 'index' | 'toc' | 'form-field' | 'signature';
+
+export type WriterFormFieldKind = 'text' | 'checkbox' | 'date' | 'dropdown';
+export type WriterFormField = { id: string; kind: WriterFormFieldKind; label: string; options?: string[]; value: string | boolean; required?: boolean };
 
 export type WriterBookmark = { id: string; name: string; blockId: string };
 export type WriterFootnote = { id: string; marker: string; text: string; blockId: string };
@@ -83,6 +87,10 @@ export type WriterBlock = {
   direction?: WriterBlockDirection;
   align: 'start' | 'center' | 'end' | 'justify';
   ordered?: boolean;
+  /** Multi-level list depth, 0-based (0..8). Only for list-item blocks. */
+  listLevel?: number;
+  /** Restart ordered numbering at this item (and deeper levels). */
+  listRestart?: boolean;
   runs: WriterRun[];
   lineSpacing?: number;
   spaceBefore?: number;
@@ -96,6 +104,24 @@ export type WriterBlock = {
   keepWithNext?: boolean;
   columnBreak?: boolean;
   sectionId?: string;
+  formField?: WriterFormField;
+  /** Internal e-signature block (placed/filled by the signature flow). */
+  signature?: WriterSignatureBlock;
+};
+
+export type WriterSignatureBlock = {
+  requestId: string;
+  signerId: string;
+  signerName: string;
+  signerEmail: string;
+  status: 'pending' | 'signed' | 'declined';
+  method?: 'DRAWN' | 'TYPED';
+  imageDataUrl?: string;
+  typedName?: string;
+  typedStyle?: string;
+  signedAt?: string;
+  documentHash?: string;
+  placementLabel?: string;
 };
 
 export type WriterPageSettings = {
@@ -109,6 +135,12 @@ export type WriterPageSettings = {
   orientation: 'portrait' | 'landscape';
   header?: string;
   footer?: string;
+  firstHeader?: string;
+  firstFooter?: string;
+  oddHeader?: string;
+  oddFooter?: string;
+  evenHeader?: string;
+  evenFooter?: string;
   showPageNumbers?: boolean;
   differentFirstPage?: boolean;
   differentOddEven?: boolean;
@@ -135,6 +167,8 @@ export type WriterDocument = {
   captions: WriterCaption[];
   crossReferences: WriterCrossReference[];
   indexEntries: WriterIndexEntry[];
+  customDictionary: string[];
+  automation?: OfficeAutomation;
 };
 
 export const defaultWriterPage = (): WriterPageSettings => ({
@@ -148,7 +182,7 @@ export const emptyWriterDocument = (): WriterDocument => ({
   sections: [{ id: crypto.randomUUID(), columns: 1, columnGapMm: 8 }],
   citations: [], citationSources: [], citationStyle: 'numeric', captions: [], crossReferences: [], indexEntries: [],
   review: { comments: [], changes: [], snapshots: [], trackChanges: false, showFormattingChanges: true, displayMode: 'all' },
-  bookmarks: [], footnotes: [], endnotes: [],
+  bookmarks: [], footnotes: [], endnotes: [], customDictionary: [],
 });
 
 export function normalizeWriterDocument(value: any): WriterDocument {
@@ -165,10 +199,16 @@ export function normalizeWriterDocument(value: any): WriterDocument {
     marginRightMm: clampNumber(rawPage.marginRightMm, 0, 80, defaults.marginRightMm),
     marginBottomMm: clampNumber(rawPage.marginBottomMm, 0, 80, defaults.marginBottomMm),
     marginLeftMm: clampNumber(rawPage.marginLeftMm, 0, 80, defaults.marginLeftMm),
-    widthMm: clampNumber(rawPage.widthMm, 80, 500, defaults.widthMm),
-    heightMm: clampNumber(rawPage.heightMm, 80, 500, defaults.heightMm),
+    widthMm: clampNumber(rawPage.widthMm, 80, 500, defaults.widthMm ?? 210),
+    heightMm: clampNumber(rawPage.heightMm, 80, 500, defaults.heightMm ?? 297),
     header: typeof rawPage.header === 'string' ? visibleMarkupText(rawPage.header).slice(0, 500) : '',
     footer: typeof rawPage.footer === 'string' ? visibleMarkupText(rawPage.footer).slice(0, 500) : '',
+    firstHeader: typeof rawPage.firstHeader === 'string' ? visibleMarkupText(rawPage.firstHeader).slice(0, 500) : undefined,
+    firstFooter: typeof rawPage.firstFooter === 'string' ? visibleMarkupText(rawPage.firstFooter).slice(0, 500) : undefined,
+    oddHeader: typeof rawPage.oddHeader === 'string' ? visibleMarkupText(rawPage.oddHeader).slice(0, 500) : undefined,
+    oddFooter: typeof rawPage.oddFooter === 'string' ? visibleMarkupText(rawPage.oddFooter).slice(0, 500) : undefined,
+    evenHeader: typeof rawPage.evenHeader === 'string' ? visibleMarkupText(rawPage.evenHeader).slice(0, 500) : undefined,
+    evenFooter: typeof rawPage.evenFooter === 'string' ? visibleMarkupText(rawPage.evenFooter).slice(0, 500) : undefined,
     showPageNumbers: rawPage.showPageNumbers !== false,
     differentFirstPage: Boolean(rawPage.differentFirstPage), differentOddEven: Boolean(rawPage.differentOddEven),
     pageNumberStart: clampNumber(rawPage.pageNumberStart, 1, 99999, 1),
@@ -198,8 +238,10 @@ export function normalizeWriterDocument(value: any): WriterDocument {
     captions: Array.isArray(source.captions) ? source.captions.slice(0,1000).map(normalizeCaption) : [],
     crossReferences: Array.isArray(source.crossReferences) ? source.crossReferences.slice(0,1000).map(normalizeCrossReference) : [],
     indexEntries: Array.isArray(source.indexEntries) ? source.indexEntries.slice(0,1000).map(normalizeIndexEntry) : [],
+    customDictionary: Array.isArray(source.customDictionary) ? source.customDictionary.filter((x:any)=>typeof x==='string').map((x:string)=>x.slice(0,80)).slice(0,2000) : [],
     bookmarks: Array.isArray(source.bookmarks) ? source.bookmarks.slice(0,500).map((x:any)=>({id:typeof x?.id==='string'?x.id:crypto.randomUUID(),name:typeof x?.name==='string'?x.name.slice(0,120):'Bookmark',blockId:typeof x?.blockId==='string'?x.blockId:''})) : [],
     footnotes: Array.isArray(source.footnotes) ? source.footnotes.slice(0,500).map((x:any)=>({id:typeof x?.id==='string'?x.id:crypto.randomUUID(),marker:typeof x?.marker==='string'?x.marker.slice(0,20):'*',text:typeof x?.text==='string'?visibleMarkupText(x.text).slice(0,4000):'',blockId:typeof x?.blockId==='string'?x.blockId:''})) : [],
+    automation: source.automation && typeof source.automation === 'object' ? source.automation : undefined,
     endnotes: Array.isArray(source.endnotes) ? source.endnotes.slice(0,500).map((x:any)=>({id:typeof x?.id==='string'?x.id:crypto.randomUUID(),marker:typeof x?.marker==='string'?x.marker.slice(0,20):'*',text:typeof x?.text==='string'?visibleMarkupText(x.text).slice(0,4000):'',blockId:typeof x?.blockId==='string'?x.blockId:''})) : [],
   };
 }
@@ -241,13 +283,13 @@ function clampNumber(value: any, min: number, max: number, fallback: number): nu
 }
 
 function normalizeBlock(block: any): WriterBlock {
-  const allowed = ['paragraph', 'title', 'subtitle', 'heading1', 'heading2', 'heading3', 'list-item', 'table', 'image', 'page-break'];
+  const allowed = ['paragraph', 'title', 'subtitle', 'heading1', 'heading2', 'heading3', 'quote', 'code', 'list-item', 'table', 'image', 'page-break', 'equation', 'symbol', 'bibliography', 'index', 'toc', 'form-field', 'signature'];
   const type = allowed.includes(block?.type) ? block.type : 'paragraph';
   const runs = Array.isArray(block?.runs) && block.runs.length ? block.runs.map(normalizeRun) : [{ text: '' }];
   const out: WriterBlock = {
     id: typeof block?.id === 'string' ? block.id : crypto.randomUUID(),
     type, direction: ['auto','ltr','rtl'].includes(block?.direction) ? block.direction : 'auto', align: ['start', 'center', 'end', 'justify'].includes(block?.align) ? block.align : 'start',
-    ordered: Boolean(block?.ordered), runs,
+    ordered: Boolean(block?.ordered), listLevel: clampNumber(block?.listLevel, 0, 8, 0), listRestart: Boolean(block?.listRestart), runs,
     lineSpacing: clampNumber(block?.lineSpacing, 1, 3, 1.5),
     spaceBefore: clampNumber(block?.spaceBefore, 0, 100, 0),
     spaceAfter: clampNumber(block?.spaceAfter, 0, 100, 8),
@@ -260,6 +302,22 @@ function normalizeBlock(block: any): WriterBlock {
     sectionId: typeof block?.sectionId === 'string' ? block.sectionId : undefined,
   };
   if (type === 'table') out.table = normalizeTable(block?.table);
+  if (type === 'form-field') out.formField = normalizeFormField(block?.formField);
+  if (type === 'signature' && block?.signature && typeof block.signature === 'object') {
+    const g = block.signature;
+    out.signature = {
+      requestId: String(g.requestId ?? '').slice(0, 100), signerId: String(g.signerId ?? '').slice(0, 100),
+      signerName: visibleMarkupText(String(g.signerName ?? '')).slice(0, 255), signerEmail: String(g.signerEmail ?? '').slice(0, 255),
+      status: ['pending', 'signed', 'declined'].includes(g.status) ? g.status : 'pending',
+      method: g.method === 'DRAWN' || g.method === 'TYPED' ? g.method : undefined,
+      imageDataUrl: typeof g.imageDataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(g.imageDataUrl) ? g.imageDataUrl.slice(0, 600000) : undefined,
+      typedName: typeof g.typedName === 'string' ? visibleMarkupText(g.typedName).slice(0, 255) : undefined,
+      typedStyle: typeof g.typedStyle === 'string' ? g.typedStyle.slice(0, 64) : undefined,
+      signedAt: typeof g.signedAt === 'string' ? g.signedAt.slice(0, 40) : undefined,
+      documentHash: typeof g.documentHash === 'string' ? g.documentHash.slice(0, 64) : undefined,
+      placementLabel: typeof g.placementLabel === 'string' ? visibleMarkupText(g.placementLabel).slice(0, 255) : undefined,
+    };
+  }
   if (type === 'image' && typeof block?.image?.src === 'string') out.image = { src: block.image.src.slice(0, 2_000_000), alt: String(block.image.alt ?? '').slice(0, 255), width: clampNumber(block.image.width, 40, 760, 560), height: block.image.height ? clampNumber(block.image.height, 40, 1100, 315) : undefined, rotation: clampNumber(block.image.rotation, -180, 180, 0), crop: block.image.crop && typeof block.image.crop === 'object' ? {top:clampNumber(block.image.crop.top,0,90,0),right:clampNumber(block.image.crop.right,0,90,0),bottom:clampNumber(block.image.crop.bottom,0,90,0),left:clampNumber(block.image.crop.left,0,90,0)} : undefined, wrap: ['inline','square','tight','through','top-bottom','behind','front'].includes(block.image.wrap) ? block.image.wrap : 'inline', anchor: ['paragraph','page','margin'].includes(block.image.anchor) ? block.image.anchor : 'paragraph' };
   return out;
 }
@@ -278,4 +336,16 @@ function normalizeRun(run: any): WriterRun {
 function normalizeTable(table: any): WriterTable {
   const rows = Array.isArray(table?.rows) ? table.rows.slice(0, 50) : [];
   return { bordered: table?.bordered !== false, headerRows: clampNumber(table?.headerRows,0,20,0), repeatHeaderRow: Boolean(table?.repeatHeaderRow), allowRowBreak: table?.allowRowBreak !== false, borders: table?.borders, rows: rows.map((row: any) => Array.isArray(row) ? row.slice(0, 20).map((cell: any) => ({ id: typeof cell?.id === 'string' ? cell.id : crypto.randomUUID(), runs: Array.isArray(cell?.runs) && cell.runs.length ? cell.runs.map(normalizeRun) : [{ text: '' }], align: ['start', 'center', 'end'].includes(cell?.align) ? cell.align : 'start', verticalAlign: ['top','middle','bottom'].includes(cell?.verticalAlign) ? cell.verticalAlign : 'top', colSpan: clampNumber(cell?.colSpan,1,20,1), rowSpan: clampNumber(cell?.rowSpan,1,50,1), nestedTable: cell?.nestedTable ? normalizeTable(cell.nestedTable) : undefined })) : []) };
+}
+
+function normalizeFormField(value: any): WriterFormField {
+  const kind = ['text', 'checkbox', 'date', 'dropdown'].includes(value?.kind) ? value.kind : 'text';
+  return {
+    id: typeof value?.id === 'string' ? value.id : crypto.randomUUID(),
+    kind,
+    label: typeof value?.label === 'string' ? visibleMarkupText(value.label).slice(0, 200) : 'Field',
+    options: Array.isArray(value?.options) ? value.options.filter((x: any) => typeof x === 'string').map((x: string) => x.slice(0, 200)).slice(0, 100) : undefined,
+    value: kind === 'checkbox' ? Boolean(value?.value) : typeof value?.value === 'string' ? value.value.slice(0, 2000) : '',
+    required: Boolean(value?.required),
+  };
 }

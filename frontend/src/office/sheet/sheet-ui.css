@@ -1,4 +1,23 @@
 /* IMKAN Sheet — Excel-style visual system. Sheet surfaces only. */
+/* The Zoho shell toolbar slot is one dense row; Sheet keeps its full ribbon
+   there, so let the slot size to the ribbon instead of clipping it. */
+.imkan-sheet .wz-toolbar {
+  flex: 0 0 auto;
+  align-items: stretch;
+  padding: 0;
+  overflow: visible;
+  white-space: normal;
+}
+.imkan-sheet .wz-toolbar > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+@media print {
+  .imkan-sheet .sheet-formula,
+  .imkan-sheet .sheet-bottom {
+    display: none !important;
+  }
+}
 .imkan-sheet {
   --sheet-appbar-height: 32px;
   --sheet-ribbon-tab-height: 28px;
@@ -37,19 +56,25 @@
   height: var(--sheet-appbar-height);
   gap: 8px;
   padding: 0 8px;
-  background: #fff;
-  border-bottom: 1px solid var(--sheet-border);
+  background: linear-gradient(100deg, var(--imkan-office-charcoal, #232a31) 0 72%, var(--imkan-office-charcoal-2, #2b333b) 72% 100%);
+  color: var(--imkan-office-on-charcoal, #eef2f7);
+  border-bottom: 2px solid var(--imkan-office-blue, #2c66dd);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.imkan-sheet .sheet-appbar::-webkit-scrollbar { display: none; }
 .imkan-sheet .sheet-appbar-mark {
   display: grid;
   place-items: center;
   width: 18px;
   height: 18px;
-  border: 1px solid var(--sheet-accent);
-  color: var(--sheet-accent);
+  border: 0;
+  color: #fff;
   font-size: 11px;
   font-weight: 700;
-  background: #fff;
+  background: var(--imkan-office-blue, #2c66dd);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
 .imkan-sheet .sheet-appbar-title {
   min-width: 0;
@@ -61,8 +86,11 @@
 }
 .imkan-sheet .sheet-appbar-status {
   font-size: 11px;
-  color: var(--sheet-muted);
+  color: var(--imkan-office-on-charcoal-muted, #aeb9c6);
+  white-space: nowrap;
 }
+.imkan-sheet .sheet-appbar .sheet-icon-btn { color: var(--imkan-office-on-charcoal, #eef2f7); }
+.imkan-sheet .sheet-appbar .sheet-icon-btn:hover:not(:disabled) { background: rgba(255,255,255,.12); }
 .imkan-sheet .sheet-appbar-actions {
   margin-inline-start: auto;
   display: flex;
@@ -213,6 +241,7 @@
   border: 1px solid var(--sheet-border-strong);
   border-radius: var(--sheet-radius);
   background: #fff;
+  color: #242424;
   font-size: 12px;
 }
 .imkan-sheet .sheet-combo:hover { background: var(--sheet-surface-2); }
@@ -234,6 +263,7 @@
   padding: 0 6px;
   border: 1px solid var(--sheet-border-strong);
   background: #fff;
+  color: #242424;
   font-family: var(--sheet-formula-font);
   font-size: 12px;
   font-weight: 600;
@@ -262,6 +292,7 @@
   height: 22px;
   border: 0;
   background: transparent;
+  color: #242424;
   font-family: var(--sheet-formula-font);
   font-size: 12px;
   outline: none;
@@ -271,6 +302,7 @@
   padding: 0 8px;
   border: 1px solid var(--sheet-border);
   background: #fff;
+  color: #242424;
   font-size: 12px;
 }
 .imkan-sheet .sheet-formula-action:hover { background: var(--sheet-hover); }
@@ -404,3 +436,68 @@
 .imkan-sheet .sheet-context-item:hover:not(:disabled) { background: var(--sheet-active); }
 .imkan-sheet .sheet-context-item:disabled { color: #a0a0a0; }
 .imkan-sheet .sheet-context-shortcut { color: var(--sheet-muted); font-size: 11px; }
+
+/* Deepening: spill cells, protection, images */
+.imkan-sheet .sheet-spill {
+  color: var(--sheet-muted);
+  background: rgba(5, 109, 255, 0.05);
+}
+.imkan-sheet .sheet-protected {
+  background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(120, 120, 120, 0.05) 6px 12px);
+}
+.imkan-sheet .sheet-lock-mark {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-right: 6px solid transparent;
+  border-bottom: 6px solid #b45309;
+}
+.imkan-sheet .sheet-image {
+  position: absolute;
+  z-index: 15;
+  touch-action: none;
+}
+.imkan-sheet .sheet-image-selected {
+  outline: 2px solid var(--imkan-office-blue, #2c66dd);
+  outline-offset: 1px;
+}
+.imkan-sheet .sheet-image-delete {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--sheet-border-strong);
+  background: #fff;
+  color: #b91c1c;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+.imkan-sheet .sheet-image-resize {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid var(--imkan-office-blue, #2c66dd);
+  background: #fff;
+  cursor: nwse-resize;
+  z-index: 2;
+}
+html[data-theme="dark"] .imkan-sheet .sheet-grid {
+  background: #1c1f24;
+}
+html[data-theme="dark"] .imkan-sheet .sheet-cell {
+  border-color: #33383f;
+  color: #e6e9ee;
+}
+html[data-theme="dark"] .imkan-sheet .sheet-spill {
+  background: rgba(90, 150, 255, 0.12);
+}

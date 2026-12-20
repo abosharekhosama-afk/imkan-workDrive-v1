@@ -19,17 +19,38 @@ export function sectionHeaderFooter(doc: WriterDocument, section: WriterSection 
   const first = Boolean((section?.differentFirstPage ?? doc.page.differentFirstPage) && pageOrdinal === 1);
   const odd = pageNumber % 2 === 1;
   const differentOddEven = section?.differentOddEven ?? doc.page.differentOddEven;
+  // Section values win when set (including an intentional empty string);
+  // otherwise fall back to the document-level header/footer fields.
+  const pick = (...values: Array<string | undefined>) => values.find((v) => v !== undefined) ?? '';
   const header = first
-    ? (section?.firstHeader ?? '')
+    ? pick(section?.firstHeader, doc.page.firstHeader)
     : differentOddEven
-      ? (odd ? (section?.oddHeader ?? section?.header ?? doc.page.header) : (section?.evenHeader ?? section?.header ?? doc.page.header))
-      : (section?.header ?? doc.page.header);
+      ? odd
+        ? pick(section?.oddHeader, doc.page.oddHeader, section?.header, doc.page.header)
+        : pick(section?.evenHeader, doc.page.evenHeader, section?.header, doc.page.header)
+      : pick(section?.header, doc.page.header);
   const footer = first
-    ? (section?.firstFooter ?? '')
+    ? pick(section?.firstFooter, doc.page.firstFooter)
     : differentOddEven
-      ? (odd ? (section?.oddFooter ?? section?.footer ?? doc.page.footer) : (section?.evenFooter ?? section?.footer ?? doc.page.footer))
-      : (section?.footer ?? doc.page.footer);
-  return { header: header || '', footer: footer || '', showPageNumber: doc.page.showPageNumbers !== false };
+      ? odd
+        ? pick(section?.oddFooter, doc.page.oddFooter, section?.footer, doc.page.footer)
+        : pick(section?.evenFooter, doc.page.evenFooter, section?.footer, doc.page.footer)
+      : pick(section?.footer, doc.page.footer);
+  return { header, footer, showPageNumber: doc.page.showPageNumbers !== false };
+}
+
+/** Expand header/footer field placeholders: {page} {pages} {title} {date}. */
+export function renderHeaderFooterText(
+  text: string,
+  fields: { page: number | string; pages?: number | string; title?: string; date?: Date },
+): string {
+  if (!text) return '';
+  const date = (fields.date ?? new Date()).toLocaleDateString();
+  return text
+    .replaceAll('{page}', String(fields.page))
+    .replaceAll('{pages}', String(fields.pages ?? fields.page))
+    .replaceAll('{title}', fields.title ?? '')
+    .replaceAll('{date}', date);
 }
 
 export function printBlockStyle(options: { pageBreakBefore?: boolean; keepWithNext?: boolean }) {
