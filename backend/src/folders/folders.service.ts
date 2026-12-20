@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -33,7 +34,7 @@ export class FoldersService {
     private readonly permissions: PermissionService,
     private readonly effective: EffectivePermissionService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
-    private readonly workflowEngine: WorkflowEngineService,
+    @Inject(forwardRef(() => WorkflowEngineService)) private readonly workflowEngine: WorkflowEngineService,
     private readonly metadata: MetadataService,
     private readonly follows: FollowsService,
   ) {}

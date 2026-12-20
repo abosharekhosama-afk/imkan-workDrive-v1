@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,7 +20,7 @@ export function isWorkflowAdmin(user: Pick<AccessTokenPayload, 'role'>): boolean
 
 @Injectable()
 export class WorkflowsService {
-  constructor(private readonly prisma: PrismaService, private readonly engine: WorkflowEngineService, private readonly functionExecutor: CustomFunctionExecutor, private readonly permissions: PermissionService, private readonly connections: ConnectionsService) {}
+  constructor(private readonly prisma: PrismaService, @Inject(forwardRef(() => WorkflowEngineService)) private readonly engine: WorkflowEngineService, private readonly functionExecutor: CustomFunctionExecutor, private readonly permissions: PermissionService, private readonly connections: ConnectionsService) {}
 
   private requireWorkflowAdmin(user: AccessTokenPayload): void {
     if (!isWorkflowAdmin(user)) throw new ForbiddenException('Workflow administration requires an organization admin');
