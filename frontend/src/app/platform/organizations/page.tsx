@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -62,11 +63,7 @@ export default function PlatformOrganizationsPage() {
       {failed ? (
         <div className="wdp-state">{label("platform.error")}</div>
       ) : items === null ? (
-        <div className="wdp-skel" aria-label={label("platform.loading")}>
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlatformShimmer variant="rows" rows={6} />
       ) : items.length === 0 ? (
         <div className="wdp-empty">{label("platform.organizations.empty")}</div>
       ) : (

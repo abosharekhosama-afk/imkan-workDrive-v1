@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { usePlatformMe } from "@/components/platform/platform-shell";
@@ -43,7 +44,7 @@ export default function BillingSettingsPage() {
           <div className="wdp-fact"><span>{label("platform.billing.taxRateBp")}</span><b>{settings.tax.configured ? settings.tax.rateBp : label("platform.billing.notConfigured")}</b></div>
           <div className="wdp-fact"><span>{label("platform.billing.annualDiscountBp")}</span><b>{settings.annualDiscount.configured ? settings.annualDiscount.percentBp : label("platform.billing.notConfigured")}</b></div>
         </div>
-      ) : <div className="wdp-skel"><i /></div>}
+      ) : <PlatformShimmer variant="form" />}
       <div className="wdp-form">
         <div className="wdp-form-row">
           {field("bankName", "platform.billing.bankName")}

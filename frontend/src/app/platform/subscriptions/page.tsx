@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { StatusBadge } from "@/components/billing/billing-ui";
@@ -11,7 +12,7 @@ const STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE", "GRACE", "READ_ONLY", "CANCE
 
 export default function PlatformSubscriptionsPage() {
   const { label, locale } = useLocale();
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<any[] | null>(null);
   const [overrides, setOverrides] = useState<any[]>([]);
   const [raises, setRaises] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export default function PlatformSubscriptionsPage() {
         <button type="button" className="wdp-btn" onClick={() => run(() => assignSubscription(assign))}>{label("platform.billing.assign")}</button>
       </div>
 
-      {items.length === 0 ? <p className="wdp-empty">{label("platform.billing.empty")}</p> : items.map((sub) => (
+      {items === null ? <PlatformShimmer variant="rows" rows={4} /> : items.length === 0 ? <p className="wdp-empty">{label("platform.billing.empty")}</p> : items.map((sub) => (
         <div key={sub.id} className="wdp-note">
           <p><b>{sub.organization?.name ?? sub.orgId}</b> — {locale === "ar" ? sub.plan?.nameAr : sub.plan?.nameEn} · {sub.seats} {label("billing.seats")} · <span className="wdp-bytes">{usd(sub.amountMinor)}</span> <StatusBadge status={sub.status} /></p>
           <span>{sub.currentPeriodEnd ? `${label("billing.periodEnd")}: ${new Date(sub.currentPeriodEnd).toLocaleDateString(locale)}` : ""}</span>

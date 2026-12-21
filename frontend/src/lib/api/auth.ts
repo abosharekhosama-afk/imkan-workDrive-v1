@@ -47,7 +47,7 @@ export function verifyLoginOtp(challengeId: string, code: string) { return reque
 export function requestLoginOtp(email: string) { return request<OtpChallenge>('/auth/login/otp', { email }); }
 export function resendOtp(challengeId: string) { return request<OtpChallenge>('/auth/otp/resend', { challengeId }); }
 export function redeemOAuthResume(code: string) { return request<AuthResult>('/auth/oauth-resume', { code }); }
-export function signup(name: string, email: string, password: string, inviteToken?: string) { return request<OtpChallenge>('/auth/signup', { name, email, password, ...(inviteToken ? { inviteToken } : {}) }); }
+export function signup(name: string, email: string, password: string, inviteToken?: string, planCode?: string) { return request<OtpChallenge>('/auth/signup', { name, email, password, ...(inviteToken ? { inviteToken } : {}), ...(planCode ? { planCode } : {}) }); }
 export function verifySignupOtp(challengeId: string, code: string) { return request<AuthResult>('/auth/signup/verify', { challengeId, code }); }
 export async function googleUrl() { return request<{ url: string }>('/auth/google'); }
 export class SessionCheckError extends Error {
