@@ -662,12 +662,36 @@ export class BillingService implements OnModuleInit {
   /** Keep the operational StorageQuota row in step with plan limits. */
   async syncQuota(orgId: string) {
     const { limits, subscription } = await this.effectiveLimits(orgId);
-    if (!subscription || limits.storageBytes === null) return null;
+    if (limits.storageBytes === null) return null;
     return this.db().storageQuota.upsert({
       where: { orgId },
       create: { orgId, quotaBytes: limits.storageBytes, usedBytes: 0n },
       update: { quotaBytes: limits.storageBytes },
     });
+  }
+
+  /** Plan vs override vs effective vs used, for the org detail quota editor. */
+  async orgStorageQuota(orgId: string) {
+    const { limits, subscription, overrides, quota } = await this.effectiveLimits(orgId);
+    const ent = new Map<string, any>((subscription?.plan?.entitlements ?? []).map((e: any) => [e.key, e]));
+    const planBytes = ent.get('storage_bytes')?.valueNumeric != null
+      ? BigInt(ent.get('storage_bytes').valueNumeric) + BigInt(Math.max(0, limits.extraStorageGb)) * 1073741824n
+      : null;
+    const override = overrides.find((o: any) => o.key === 'storage_bytes') ?? null;
+    return {
+      orgId,
+      planCode: subscription?.plan?.code ?? null,
+      planBytes: planBytes?.toString() ?? null,
+      overrideBytes: override ? String(override.valueNumeric) : null,
+      overrideExpiresAt: override?.expiresAt ?? null,
+      overrideReason: override?.reason ?? null,
+      effectiveBytes: limits.storageBytes?.toString() ?? null,
+      usedBytes: quota ? String(quota.usedBytes) : '0',
+      source: limits.source,
+      // Lowering a quota never deletes data: uploads pause over the
+      // limit (assertCanUpload), existing files stay readable.
+      loweringDeletesData: false,
+    };
   }
 
   async seatUsageFor(orgId: string) {

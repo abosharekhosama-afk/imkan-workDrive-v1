@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell } from "../../../components/auth/auth-shell";
 import { GoogleButton } from "../../../components/auth/google-button";
@@ -9,6 +9,7 @@ import { OtpCodeInput } from "../../../components/auth/otp-code-input";
 import { useLocale } from "../../../components/locale-provider";
 import { googleUrl, resendOtp, saveSession, signup, verifySignupOtp, type OtpChallenge } from "../../../lib/api/auth";
 import { emptyOtpDigits, otpValue } from "../../../lib/auth-otp-logic";
+import { getPublicPricing, usd, type PlanView } from "../../../lib/api/billing";
 
 function SignupForm() {
   const router = useRouter();
@@ -22,13 +23,16 @@ function SignupForm() {
   const [digits, setDigits] = useState(emptyOtpDigits());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [planCode, setPlanCode] = useState(search.get("plan") ?? "free");
+  const [plans, setPlans] = useState<PlanView[]>([]);
+  useEffect(() => { getPublicPricing().then((v) => setPlans(v.plans)).catch(() => undefined); }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      setChallenge(await signup(name, email, password, inviteToken || undefined));
+      setChallenge(await signup(name, email, password, inviteToken || undefined, planCode));
       setDigits(emptyOtpDigits());
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Unable to create your account. The email may already be registered.");
@@ -81,6 +85,18 @@ function SignupForm() {
         <form className="wd-auth-form" onSubmit={submit}>
           <label>{label("auth.name")}<input className="wd-auth-input" required value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></label>
           <label>{label("auth.email")}<input className="wd-auth-input" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" /></label>
+          {plans.length ? (
+            <label>{label("pricing.choosePlan")}
+              <select className="wd-auth-input" value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+                {plans.map((plan) => (
+                  <option key={plan.code} value={plan.code}>
+                    {plan.code === "free" ? label("pricing.free") : `${usd(plan.price?.amountMinor ?? 0)} ${label("pricing.perUserMonth")}`} — {plan.storageGb ?? ""} GB
+                  </option>
+                ))}
+              </select>
+              <small>{planCode === "free" ? label("pricing.freeNote") : label("pricing.trialNote")}</small>
+            </label>
+          ) : null}
           <label>{label("auth.password")}<input className="wd-auth-input" type="password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></label>
           {error ? <div className="imkan-alert imkan-alert-danger">{error}</div> : null}
           <button className="wd-auth-submit" disabled={busy}>{busy ? "…" : label("auth.createAccount")}</button>

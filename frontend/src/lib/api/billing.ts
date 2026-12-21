@@ -170,6 +170,8 @@ export const assignSubscription = (body: unknown) =>
 export const transitionSubscription = (id: string, body: unknown) =>
   apiRequest(`/platform/billing/subscriptions/${id}/transition`, json(body));
 export const platformOverrides = () => apiRequest<{ items: any[] }>("/platform/billing/overrides");
+export type OrgStorageQuota = { orgId: string; planCode: string | null; planBytes: string | null; overrideBytes: string | null; overrideExpiresAt: string | null; overrideReason: string | null; effectiveBytes: string | null; usedBytes: string; source: string; loweringDeletesData: boolean };
+export const platformOrgLimits = (orgId: string) => apiRequest<OrgStorageQuota>(`/platform/billing/org-limits/${orgId}`);
 export const setOverride = (body: unknown) => apiRequest("/platform/billing/overrides", json(body));
 export const revokeOverride = (id: string, body: unknown) =>
   apiRequest(`/platform/billing/overrides/${id}/revoke`, json(body));

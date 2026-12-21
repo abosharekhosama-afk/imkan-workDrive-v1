@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { PlanCards } from "@/components/billing/billing-ui";
@@ -6,13 +7,13 @@ import { platformPlans, updatePlanPrice, usd, type PlanView } from "@/lib/api/bi
 
 export default function PlatformPlansPage() {
   const { label, locale } = useLocale();
-  const [plans, setPlans] = useState<PlanView[]>([]);
+  const [plans, setPlans] = useState<PlanView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, { amount: string; reason: string }>>({});
   const reload = useCallback(async () => {
     try { setPlans((await platformPlans()).items); }
-    catch (e) { setError(e instanceof Error ? e.message : label("platform.error")); }
+    catch (e) { setPlans([]); setError(e instanceof Error ? e.message : label("platform.error")); }
   }, [label]);
   useEffect(() => { void reload(); }, [reload]);
   return (
@@ -21,8 +22,8 @@ export default function PlatformPlansPage() {
       <p className="wdp-sub">{label("platform.billing.plansSub")}</p>
       {error ? <p className="wdp-error">{error}</p> : null}
       {notice ? <p>{notice}</p> : null}
-      <PlanCards plans={plans} />
-      {plans.map((plan) => (
+      {plans === null ? <PlatformShimmer variant="cards" /> : <PlanCards plans={plans} />}
+      {(plans ?? []).map((plan) => (
         <section key={plan.id} className="wdp-section">
           <h2>{locale === "ar" ? plan.nameAr : plan.nameEn} — <span className="wdp-bytes">{usd(plan.price?.amountMinor ?? 0)}</span></h2>
           {(plan.priceHistory ?? []).map((price) => (
@@ -46,7 +47,7 @@ export default function PlatformPlansPage() {
               try {
                 await updatePlanPrice(plan.id, { amountMinor: Number(draft[plan.id]?.amount), reason: draft[plan.id]?.reason });
                 setNotice(label("platform.saved")); await reload();
-              } catch (e) { setError(e instanceof Error ? e.message : label("platform.error")); }
+              } catch (e) { setPlans([]); setError(e instanceof Error ? e.message : label("platform.error")); }
             }}>{label("platform.billing.updatePrice")}</button>
           </div>
         </section>

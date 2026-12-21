@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -47,11 +48,7 @@ export default function PlatformDashboardPage() {
           </button>
         </div>
       ) : !data ? (
-        <div className="wdp-skel" aria-label={label("platform.loading")}>
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlatformShimmer variant="kpis" />
       ) : (
         <>
           <section className="wdp-kpis">

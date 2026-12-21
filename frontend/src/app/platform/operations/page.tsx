@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 
 /**
  * Platform operations console (/platform/operations).
@@ -124,7 +125,7 @@ export default function PlatformOperationsPage() {
     s.failed ? (
       <p className="wdp-empty">{label("platform.ops.unavailable")}</p>
     ) : s.data === null ? (
-      <div className="wdp-skel" aria-label={label("platform.loading")}><i /><i /></div>
+      <PlatformShimmer variant="kpis" />
     ) : (
       render(s.data)
     );

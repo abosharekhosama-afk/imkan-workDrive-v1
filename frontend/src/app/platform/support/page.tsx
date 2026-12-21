@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { usePlatformMe } from "@/components/platform/platform-shell";
@@ -47,7 +48,7 @@ export default function PlatformSupportPage() {
       <select className="wdp-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={label("support.status")}><option value="">{label("support.all")}</option>{STATUSES.map((s) => <option key={s} value={s}>{label(`support.status.${s}` as MessageKey)}</option>)}</select>
       <select className="wdp-select" value={priority} onChange={(e) => setPriority(e.target.value)} aria-label={label("support.priority")}><option value="">{label("support.all")}</option>{PRIORITIES.map((s) => <option key={s} value={s}>{label(`support.priority.${s}` as MessageKey)}</option>)}</select>
     </div>
-    {items === null ? <div className="wdp-skel"><i /><i /></div> : items.length === 0 ? <p className="wdp-empty">{label("support.empty")}</p> :
+    {items === null ? <PlatformShimmer variant="rows" rows={4} /> : items.length === 0 ? <p className="wdp-empty">{label("support.empty")}</p> :
       items.map((t) => <div key={t.id} className="wdp-row">
         <div className="wdp-row-main"><b>#{t.number} — {t.subject}</b><span>{t.organization?.name} · {t.requester?.email} · {t.assignee ? t.assignee.user.email : label("support.unassigned")}</span><span><TicketBadges ticket={t} /></span></div>
         <button className="wdp-btn wdp-btn-ghost" type="button" onClick={() => void open(t.id)}>{label("support.open")}</button>

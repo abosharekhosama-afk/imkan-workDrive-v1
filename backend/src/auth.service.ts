@@ -54,7 +54,7 @@ type MembershipInfo = {
 export class AuthService {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService, private readonly mail: MailService) { }
 
-  async signup(input: { name: string; email: string; password: string; inviteToken?: string }): Promise<OtpChallengeResult> {
+  async signup(input: { name: string; email: string; password: string; inviteToken?: string; planCode?: string }): Promise<OtpChallengeResult> {
     const name = input.name.trim();
     const email = input.email.trim().toLowerCase();
     if (name.length < 2 || name.length > 120) throw new BadRequestException('Name must be between 2 and 120 characters');
@@ -77,7 +77,7 @@ export class AuthService {
       email,
       purpose: 'SIGNUP',
       userId: existing?.id,
-      payload: { name, passwordHash, ...(input.inviteToken ? { inviteToken: input.inviteToken } : {}) },
+      payload: { name, passwordHash, ...(input.inviteToken ? { inviteToken: input.inviteToken } : {}), planCode: ['free','starter','team','business'].includes(String(input.planCode)) ? String(input.planCode) : 'free' },
       action: 'Confirm your email to create your IMKAN WorkDrive account.',
     });
   }
@@ -90,7 +90,7 @@ export class AuthService {
 
   private async finalizeSignup(
     email: string,
-    input: { name: string; passwordHash: string; inviteToken?: string },
+    input: { name: string; passwordHash: string; inviteToken?: string; planCode?: string },
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<AuthResult> {
     const name = input.name;
@@ -155,7 +155,54 @@ export class AuthService {
 
       return { user: created, membership };
     });
+    await this.createSignupSubscription(organization.id, input.planCode).catch(() => undefined);
     return this.issue(user.user, user.membership, context);
+  }
+
+  /**
+   * Chosen plan at signup: free plan active, paid plan 14-day trial
+   * (no card). Limits enforced server-side from plan entitlements;
+   * after trial the manual-activation path in /billing applies.
+   * No bank details are invented anywhere in this flow.
+   */
+  private async createSignupSubscription(orgId: string, planCode?: string) {
+    const db = this.prisma as any;
+    const code = ['free', 'starter', 'team', 'business'].includes(String(planCode)) ? String(planCode) : 'free';
+    const plan = await db.plan.findFirst({
+      where: { code, status: 'ACTIVE', visibility: 'PUBLIC' },
+      include: { prices: { where: { effectiveTo: null }, orderBy: { effectiveFrom: 'desc' }, take: 1 }, entitlements: true },
+    });
+    if (!plan) return;
+    const price = plan.prices?.[0];
+    const seats = Math.max(1, plan.minSeats ?? 1);
+    const now = new Date();
+    const trial = !plan.isDefaultFree;
+    const end = new Date(now.getTime() + (trial ? (plan.trialDays || 14) : 365) * 86400000);
+    await db.$transaction(async (tx: any) => {
+      const sub = await tx.subscription.create({
+        data: {
+          orgId, liveOrgKey: orgId, planId: plan.id, priceId: price?.id ?? null,
+          status: trial ? 'TRIALING' : 'ACTIVE', currency: 'USD',
+          amountMinor: trial && price ? price.amountMinor * seats : 0,
+          seats, extraStorageGb: 0, source: trial ? 'TRIAL' : 'SIGNUP',
+          trialStartsAt: trial ? now : null, trialEndsAt: trial ? end : null,
+          currentPeriodStart: now, currentPeriodEnd: end,
+        },
+      });
+      await tx.subscriptionEvent.create({
+        data: { subscriptionId: sub.id, fromStatus: null, toStatus: sub.status,
+          reason: trial ? '14-day trial from signup, no card required' : 'Free plan from signup',
+          actorType: 'OWNER' },
+      });
+      const storage = (plan.entitlements ?? []).find((e: any) => e.key === 'storage_bytes');
+      if (storage?.valueNumeric != null) {
+        await tx.storageQuota.upsert({
+          where: { orgId },
+          create: { orgId, quotaBytes: BigInt(storage.valueNumeric), usedBytes: 0n },
+          update: { quotaBytes: BigInt(storage.valueNumeric) },
+        });
+      }
+    });
   }
 
   /**
@@ -718,11 +765,11 @@ export class AuthService {
     return row;
   }
 
-  private readSignupPayload(value: Prisma.JsonValue): { name: string; passwordHash: string; inviteToken?: string } {
+  private readSignupPayload(value: Prisma.JsonValue): { name: string; passwordHash: string; inviteToken?: string; planCode?: string } {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Signup challenge is invalid');
     const row = value as Record<string, Prisma.JsonValue>;
     if (typeof row.name !== 'string' || typeof row.passwordHash !== 'string') throw new BadRequestException('Signup challenge is invalid');
-    return { name: row.name, passwordHash: row.passwordHash, inviteToken: typeof row.inviteToken === 'string' ? row.inviteToken : undefined };
+    return { name: row.name, passwordHash: row.passwordHash, inviteToken: typeof row.inviteToken === 'string' ? row.inviteToken : undefined, planCode: typeof row.planCode === 'string' ? row.planCode : undefined };
   }
 
   private readOrganizationId(value: Prisma.JsonValue): string | undefined {

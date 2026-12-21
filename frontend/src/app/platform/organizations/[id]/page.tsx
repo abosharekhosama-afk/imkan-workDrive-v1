@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import {
   type PlatformOrgSummary,
 } from "@/lib/api/platform";
 import { canWritePlatformNotes, formatBytes } from "@/lib/platform-logic";
+import { platformOrgLimits, setOverride, type OrgStorageQuota } from "@/lib/api/billing";
 
 export default function PlatformOrganizationDetailPage({
   params,
@@ -28,6 +30,30 @@ export default function PlatformOrganizationDetailPage({
   const [pinned, setPinned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [quota, setQuota] = useState<OrgStorageQuota | null>(null);
+  const [quotaAmount, setQuotaAmount] = useState("");
+  const [quotaUnit, setQuotaUnit] = useState<"GB" | "TB">("GB");
+  const [quotaReason, setQuotaReason] = useState("");
+  const [quotaExpiry, setQuotaExpiry] = useState("");
+  const [quotaMsg, setQuotaMsg] = useState<string | null>(null);
+  const canQuota = ["PLATFORM_OWNER", "PLATFORM_ADMIN", "BILLING"].includes(me.role);
+  useEffect(() => {
+    if (!canQuota) return;
+    let live = true;
+    platformOrgLimits(id).then((v) => { if (live) setQuota(v); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [id, canQuota]);
+  async function saveQuota() {
+    const amount = Number(quotaAmount);
+    if (!amount || amount <= 0 || !quotaReason.trim()) return;
+    const bytes = Math.round(amount * (quotaUnit === "TB" ? 1024 ** 4 : 1024 ** 3));
+    try {
+      await setOverride({ orgId: id, key: "storage_bytes", value: bytes, reason: quotaReason.trim(), expiresAt: quotaExpiry || undefined });
+      setQuota(await platformOrgLimits(id));
+      setQuotaMsg(label("platform.org.quotaSaved"));
+      setQuotaAmount(""); setQuotaReason(""); setQuotaExpiry("");
+    } catch { setQuotaMsg(label("platform.error")); }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -78,11 +104,7 @@ export default function PlatformOrganizationDetailPage({
   if (!org) {
     return (
       <main>
-        <div className="wdp-skel" aria-label={label("platform.loading")}>
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlatformShimmer variant="detail" rows={4} />
       </main>
     );
   }
@@ -125,6 +147,45 @@ export default function PlatformOrganizationDetailPage({
         </div>
       </section>
 
+
+      {canQuota ? (
+        <section className="wdp-section" style={{ marginBottom: 36 }}>
+          <h2>{label("platform.org.quotaTitle")}</h2>
+          <p className="wdp-sub" style={{ margin: "10px 0 0" }}>{label("platform.org.quotaHint")}</p>
+          {quota === null ? <PlatformShimmer variant="rows" rows={2} /> : (
+            <>
+              <div className="wdp-facts" style={{ marginTop: 16 }}>
+                <div className="wdp-fact"><span>{label("platform.org.quotaPlan")}</span><b>{quota.planBytes ? <span className="wdp-bytes">{formatBytes(quota.planBytes)}</span> : label("platform.org.quotaNone")}</b></div>
+                <div className="wdp-fact"><span>{label("platform.org.quotaOverride")}</span><b>{quota.overrideBytes ? <span className="wdp-bytes">{formatBytes(quota.overrideBytes)}</span> : label("platform.org.quotaNone")}</b>{quota.overrideExpiresAt ? <span>{date(quota.overrideExpiresAt)}</span> : null}</div>
+                <div className="wdp-fact"><span>{label("platform.org.quotaEffective")}</span><b>{quota.effectiveBytes ? <span className="wdp-bytes">{formatBytes(quota.effectiveBytes)}</span> : "—"}</b></div>
+                <div className="wdp-fact"><span>{label("platform.org.quotaUsed")}</span><b><span className="wdp-bytes">{formatBytes(quota.usedBytes)}</span></b></div>
+              </div>
+              <div className="wdp-form">
+                <div className="wdp-form-row">
+                  <label className="wdp-label">{label("platform.org.quotaAmount")}
+                    <input className="wdp-input" type="number" min={0} step="any" value={quotaAmount} onChange={(e) => setQuotaAmount(e.target.value)} />
+                  </label>
+                  <label className="wdp-label">{label("platform.org.quotaUnit")}
+                    <select className="wdp-select" value={quotaUnit} onChange={(e) => setQuotaUnit(e.target.value as "GB" | "TB")}>
+                      <option value="GB">GB</option><option value="TB">TB</option>
+                    </select>
+                  </label>
+                  <label className="wdp-label">{label("platform.org.quotaExpiry")}
+                    <input className="wdp-input" type="date" value={quotaExpiry} onChange={(e) => setQuotaExpiry(e.target.value)} />
+                  </label>
+                </div>
+                <label className="wdp-label">{label("platform.org.quotaReason")}
+                  <input className="wdp-input" value={quotaReason} onChange={(e) => setQuotaReason(e.target.value)} />
+                </label>
+                <div>
+                  <button className="wdp-btn" type="button" disabled={!quotaAmount || !quotaReason.trim()} onClick={saveQuota}>{label("platform.org.quotaSave")}</button>
+                  {quotaMsg ? <span style={{ marginInlineStart: 12 }}>{quotaMsg}</span> : null}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
       <section className="wdp-section">
         <h2>{label("platform.org.notes")}</h2>
         <p className="wdp-sub" style={{ margin: "10px 0 0" }}>

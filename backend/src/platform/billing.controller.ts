@@ -148,6 +148,11 @@ export class PlatformBillingController {
   advance(@Req() req: PlatformRequest) {
     return this.service.advanceAll(actor(req));
   }
+  @Get('org-limits/:orgId')
+  @PlatformAccessRequired('billing:read')
+  orgLimits(@Param('orgId') orgId: string) {
+    return this.service.orgStorageQuota(orgId);
+  }
   @Get('overrides')
   @PlatformAccessRequired('billing:read')
   overrides(@Query('orgId') orgId?: string) {

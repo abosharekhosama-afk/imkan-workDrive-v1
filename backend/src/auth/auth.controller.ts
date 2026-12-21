@@ -8,7 +8,7 @@ import { AuthService } from '../auth.service';
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
-  @Public() @Post('signup') signup(@Body() body: { name: string; email: string; password: string; inviteToken?: string }) { return this.auth.signup(body); }
+  @Public() @Post('signup') signup(@Body() body: { name: string; email: string; password: string; inviteToken?: string; planCode?: string }) { return this.auth.signup(body); }
   @Public() @Post('signup/verify') verifySignup(@Body() body: { challengeId: string; code: string }, @Req() req: Request) { return this.auth.verifySignupOtp(body, { ipAddress: req.ip, userAgent: req.headers['user-agent'] }); }
   @Public() @Post('login') login(@Body() body: { email: string; password: string; organizationId?: string }, @Req() req: Request) { return this.auth.login(body, { ipAddress: req.ip, userAgent: req.headers['user-agent'] }); }
   @Public() @Post('login/verify') verifyLogin(@Body() body: { challengeId: string; code: string }, @Req() req: Request) { return this.auth.verifyLoginOtp(body, { ipAddress: req.ip, userAgent: req.headers['user-agent'] }); }

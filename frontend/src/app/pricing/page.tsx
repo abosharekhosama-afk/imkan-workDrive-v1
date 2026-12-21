@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { PlanCards } from "@/components/billing/billing-ui";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { getPublicPricing, type Pricing } from "@/lib/api/billing";
 import "../platform/platform.css";
 
@@ -22,13 +23,13 @@ export default function PricingPage() {
           <p className="wdp-sub">{label("pricing.subtitle")}</p>
           {error ? <p className="wdp-error">{error}</p> : null}
           {!pricing && !error ? (
-            <div className="wdp-skel" aria-label={label("pricing.loading")}><i /><i /></div>
+            <PlatformShimmer variant="cards" />
           ) : pricing ? (
             <>
-              <PlanCards plans={pricing.plans} />
+              <PlanCards plans={pricing.plans} onChoose={(plan) => { window.location.href = `/auth/signup?plan=${plan.code}`; }} />
               <p className="wdp-sub">{label("pricing.grace")}</p>
               <div className="wdp-actions">
-                <Link className="wdp-btn" href="/billing">{label("pricing.startTrial")}</Link>
+                <Link className="wdp-btn" href="/auth/signup?plan=starter">{label("pricing.startTrial")}</Link>
               </div>
             </>
           ) : null}

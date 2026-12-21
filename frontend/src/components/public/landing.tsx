@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { PlanCards } from "../billing/billing-ui";
+import { PlatformShimmer } from "../platform/platform-shimmer";
+import { getPublicPricing, type PlanView } from "../../lib/api/billing";
+import "../../app/platform/platform.css";
 import { UI } from "./content";
 import { FeatureVideo, MiniMock, type MockKind } from "./grok-mocks";
 import { ClosingCta, Divider, PublicShell, SectionHead, useLang } from "./public-shell";
@@ -163,6 +168,9 @@ export function Landing() {
     return () => { cancelled = true; };
   }, []);
 
+  const router = useRouter();
+  const [landingPlans, setLandingPlans] = useState<PlanView[] | null>(null);
+  useEffect(() => { getPublicPricing().then((v) => setLandingPlans(v.plans)).catch(() => setLandingPlans([])); }, []);
   const productCard = (p: (typeof c.products)[number], minHeight?: number) => (
     <Link key={p.href} href={p.href} className="pub-card gk-product-card pub-reveal" style={minHeight ? { minHeight } : undefined}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
@@ -289,24 +297,11 @@ export function Landing() {
       <Divider />
 
       <section className="pub-wrap pub-section">
-        <SectionHead eyebrow={c.plansEyebrow} title={c.plansTitle} sub={c.plansSub} />
-        <div className="gk-plans">
-          {c.plans.map((plan) => (
-            <div key={plan.href} className={`gk-plan pub-reveal${plan.featured ? " is-featured" : ""}`}>
-              {plan.featured ? <span className="gk-plan-badge">{c.mostUsed}</span> : null}
-              <h3 style={{ fontSize: 18, fontWeight: 600, marginBottom: 16 }}>{plan.name}</h3>
-              <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "grid", gap: 10, fontSize: 14, color: "var(--muted)", lineHeight: 1.5 }}>
-                {plan.points.map((point) => (
-                  <li key={point} style={{ display: "flex", gap: 8 }}>
-                    <span aria-hidden style={{ color: "var(--ink)" }}>✓</span>{point}
-                  </li>
-                ))}
-              </ul>
-              <Link href={plan.href} className={`pub-btn ${plan.featured ? "pub-btn-black" : "pub-btn-outline"}`} style={{ marginTop: "auto", width: "100%", height: 40 }}>
-                {plan.name}
-              </Link>
-            </div>
-          ))}
+        <SectionHead eyebrow={c.plansEyebrow} title={ar ? "خطط وأسعار واضحة" : "Clear plans and pricing"} sub={ar ? "نفس بيانات الخطط المعتمدة. المدفوعة تبدأ بتجربة 14 يوماً بلا بطاقة." : "The same approved plan data. Paid plans start with a 14-day trial, no card."} link={[ar ? "كل الخطط والأسعار" : "All plans and pricing", "/pricing"]} />
+        <div className="wd-platform" style={{ background: "transparent", minHeight: 0 }}>
+          {landingPlans === null ? <PlatformShimmer variant="cards" /> : (
+            <PlanCards plans={landingPlans} onChoose={(plan) => router.push(`/auth/signup?plan=${plan.code}`)} />
+          )}
         </div>
       </section>
 

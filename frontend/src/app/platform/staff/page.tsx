@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
@@ -156,10 +157,7 @@ export default function PlatformStaffPage() {
       {failed ? (
         <div className="wdp-state">{label("platform.error")}</div>
       ) : items === null ? (
-        <div className="wdp-skel" aria-label={label("platform.loading")}>
-          <i />
-          <i />
-        </div>
+        <PlatformShimmer variant="rows" rows={5} />
       ) : (
         <section className="wdp-section">
           {items.map((row) => {

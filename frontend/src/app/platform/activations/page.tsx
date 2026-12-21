@@ -1,4 +1,5 @@
 "use client";
+import { PlatformShimmer } from "@/components/platform/platform-shimmer";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { StatusBadge } from "@/components/billing/billing-ui";
@@ -9,7 +10,7 @@ import {
 
 export default function PlatformActivationsPage() {
   const { label, locale } = useLocale();
-  const [items, setItems] = useState<ActivationRequest[]>([]);
+  const [items, setItems] = useState<ActivationRequest[] | null>(null);
   const [selected, setSelected] = useState<any | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export default function PlatformActivationsPage() {
       <h1 className="wdp-title">{label("platform.billing.actTitle")}</h1>
       <p className="wdp-sub">{label("platform.billing.actSub")}</p>
       {error ? <p className="wdp-error">{error}</p> : null}
-      {items.length === 0 ? <p className="wdp-empty">{label("platform.billing.empty")}</p> : items.map((request) => (
+      {items === null ? <PlatformShimmer variant="rows" rows={4} /> : items.length === 0 ? <p className="wdp-empty">{label("platform.billing.empty")}</p> : items.map((request) => (
         <button key={request.id} type="button" className="wdp-row" style={{ width: "100%", background: "none", border: 0, borderBottom: "1px solid var(--line)", font: "inherit", color: "inherit", textAlign: "start", cursor: "pointer" }}
           onClick={() => void open(request.id)}>
           <span className="wdp-row-main">
