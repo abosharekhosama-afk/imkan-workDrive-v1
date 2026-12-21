@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useLocale } from "../locale-provider";
 
 /**
- * Auth shell in the second-reference system (proVantage, Osama's order):
- * black panel with gold eyebrow and sentence-case headline, warm
- * off-white form side, rectangular black primary, blue for focus only.
+ * Auth shell in the Grok product-page system (Osama 2026-12-21):
+ * warm off-white, filled #F2F1EE panel, hairlines, black pill primary,
+ * wordmark only — no first-letter tile.
  * Presentation only — every page keeps its own logic, validation,
  * Google sign-in and OTP flow through the wd-auth-* classes.
  */
@@ -49,8 +49,7 @@ export function AuthShell({
       <aside className="wd-auth-panel">
         <div className="wd-auth-panel-inner">
           <Link href="/" className="wd-auth-brand" aria-label="IMKAN WorkDrive">
-            <span className="wd-auth-mark" aria-hidden>I</span>
-            <span>IMKAN WorkDrive</span>
+IMKAN WorkDrive
           </Link>
           <div className="wd-auth-panel-copy">
             <p className="wd-auth-eyebrow">{c.eyebrow}</p>
