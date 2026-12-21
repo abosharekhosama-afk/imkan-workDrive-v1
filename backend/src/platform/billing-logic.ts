@@ -21,6 +21,8 @@ export const RETENTION_DAYS = 90;
 export const EXTRA_STORAGE_GB_PRICE_MINOR = 6; // $0.06 / GB / month
 export const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
 export const ACTIVATION_REQUEST_TTL_DAYS = 14;
+/** Bump to re-reconcile live plan rows to APPROVED_PLANS once on boot. */
+export const APPROVED_PLANS_SEED_VERSION = '2026-12-21-cost-v1';
 
 export type ApprovedPlan = {
   id: string;

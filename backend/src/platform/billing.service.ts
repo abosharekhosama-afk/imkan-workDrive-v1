@@ -3,7 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleInit,
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -18,6 +20,7 @@ import { clampPagination } from './platform-roles';
 import {
   ACTIVATION_REQUEST_TTL_DAYS,
   APPROVED_PLANS,
+  APPROVED_PLANS_SEED_VERSION,
   EMPTY_BANK_SETTINGS,
   EMPTY_TAX_SETTINGS,
   EXTRA_STORAGE_GB_PRICE_MINOR,
@@ -63,7 +66,8 @@ import {
  * schema engine available.
  */
 @Injectable()
-export class BillingService {
+export class BillingService implements OnModuleInit {
+  private readonly logger = new Logger(BillingService.name);
   private seeded = false;
 
   constructor(
@@ -72,6 +76,19 @@ export class BillingService {
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly attachments?: PlatformAttachmentService,
   ) {}
+
+  /** Seed/reconcile approved plans on boot; never block startup. */
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.ensureSeeded();
+    } catch (error) {
+      this.logger.warn(
+        `Approved plans seed skipped at boot (will retry lazily): ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
 
   /** Store a transfer receipt in private object storage (R2/local). */
   private async storeReceipt(orgId: string, uploaderId: string, check: any, sha256: string) {
@@ -105,75 +122,140 @@ export class BillingService {
 
   // ---------- seed (idempotent) ----------
 
+  /**
+   * Idempotent approved-plans seed, reconciled once per seed version.
+   *
+   * Live defect 2026-12-21: /pricing showed pre-approval plans
+   * (Starter $0/10GB, Pro $12/1TB, Enterprise $49/unlimited) because
+   * the old seed early-returned whenever >=4 plan rows existed and
+   * never retired or corrected existing rows. Now, until the seed
+   * version marker is recorded, boot (or first pricing read):
+   * - archives + privatises every non-approved PUBLIC/ACTIVE plan
+   *   (rows and their subscriptions/prices are preserved, only
+   *   public sale stops; org quotas are untouched);
+   * - upserts the approved plans with correct names/limits;
+   * - closes a wrong current price and opens the approved one
+   *   (historical price rows and live subscriptions keep theirs);
+   * - corrects storage/seat/extra-storage entitlements.
+   * Once the marker exists this is a no-op, so later owner edits to
+   * prices/plans from the platform console are never reverted.
+   */
   async ensureSeeded(): Promise<void> {
     if (this.seeded) return;
     const db = this.db();
-    const existing = await db.plan.count().catch(() => 0);
-    if (existing >= APPROVED_PLANS.length) {
+    const marker = await db.platformSetting
+      .findUnique({ where: { key: 'approved_plans_seed_version' } })
+      .catch(() => null);
+    if ((marker?.value as any)?.version === APPROVED_PLANS_SEED_VERSION) {
       this.seeded = true;
       return;
     }
-    for (const plan of APPROVED_PLANS) {
-      await db.plan.upsert({
-        where: { code: plan.code },
-        create: {
-          id: plan.id,
-          code: plan.code,
-          nameAr: plan.nameAr,
-          nameEn: plan.nameEn,
-          descriptionAr: plan.descriptionAr,
-          descriptionEn: plan.descriptionEn,
-          status: 'ACTIVE',
-          visibility: 'PUBLIC',
-          sortOrder: plan.sortOrder,
-          trialDays: plan.trialDays,
-          minSeats: plan.minSeats,
-          isDefaultFree: plan.isDefaultFree,
-        },
-        update: {},
-      });
-      const price = await db.planPrice.findFirst({
-        where: { planId: plan.id, interval: 'MONTH', effectiveTo: null },
-      });
-      if (!price) {
-        await db.planPrice.create({
-          data: {
-            id: plan.priceId,
-            planId: plan.id,
-            currency: 'USD',
-            interval: 'MONTH',
-            amountMinor: plan.amountMinor,
-            taxBehavior: 'UNCONFIGURED',
-          },
-        }).catch(() => undefined);
-      }
-      const entitlements: [string, bigint | null, boolean | null][] = [
-        ['storage_bytes', plan.storageBytes, null],
-        ['guests_seat_free', null, true],
-      ];
-      if (plan.seatsEntitlement !== null) {
-        entitlements.push(['seats', BigInt(plan.seatsEntitlement), null]);
-      }
-      if (!plan.isDefaultFree) {
-        entitlements.push(['extra_storage_gb_price_minor', BigInt(EXTRA_STORAGE_GB_PRICE_MINOR), null]);
-        entitlements.push(['grace_days', 7n, null]);
-        entitlements.push(['retention_days', 90n, null]);
-      }
-      for (const [key, valueNumeric, valueBool] of entitlements) {
-        await db.planEntitlement.upsert({
-          where: { planId_key: { planId: plan.id, key } },
-          create: { planId: plan.id, key, valueNumeric, valueBool },
-          update: {},
+    await this.crossOrg(() =>
+      db.$transaction(async (tx: any) => {
+        const inside = await tx.platformSetting.findUnique({
+          where: { key: 'approved_plans_seed_version' },
         });
-      }
-    }
-    for (const key of ['bank_transfer', 'tax', 'annual_discount']) {
-      await db.platformSetting.upsert({
-        where: { key },
-        create: { key, value: null },
-        update: {},
-      });
-    }
+        if ((inside?.value as any)?.version === APPROVED_PLANS_SEED_VERSION) return;
+        await tx.plan.updateMany({
+          where: {
+            code: { notIn: APPROVED_PLANS.map((p) => p.code) },
+            status: 'ACTIVE',
+            visibility: 'PUBLIC',
+          },
+          data: { status: 'ARCHIVED', visibility: 'PRIVATE' },
+        });
+        for (const plan of APPROVED_PLANS) {
+          const fields = {
+            nameAr: plan.nameAr,
+            nameEn: plan.nameEn,
+            descriptionAr: plan.descriptionAr,
+            descriptionEn: plan.descriptionEn,
+            status: 'ACTIVE',
+            visibility: 'PUBLIC',
+            sortOrder: plan.sortOrder,
+            trialDays: plan.trialDays,
+            minSeats: plan.minSeats,
+            isDefaultFree: plan.isDefaultFree,
+          };
+          const row = await tx.plan.upsert({
+            where: { code: plan.code },
+            create: { id: plan.id, code: plan.code, ...fields },
+            update: fields,
+          });
+          const current = await tx.planPrice.findFirst({
+            where: { planId: row.id, interval: 'MONTH', effectiveTo: null },
+            orderBy: { effectiveFrom: 'desc' },
+          });
+          if (!current || current.amountMinor !== plan.amountMinor || current.currency !== 'USD') {
+            const now = new Date();
+            if (current) {
+              await tx.planPrice.update({
+                where: { id: current.id },
+                data: { effectiveTo: now },
+              });
+            }
+            await tx.planPrice
+              .create({
+                data: {
+                  id: plan.priceId,
+                  planId: row.id,
+                  currency: 'USD',
+                  interval: 'MONTH',
+                  amountMinor: plan.amountMinor,
+                  taxBehavior: 'UNCONFIGURED',
+                  effectiveFrom: now,
+                },
+              })
+              .catch(() =>
+                tx.planPrice.create({
+                  data: {
+                    planId: row.id,
+                    currency: 'USD',
+                    interval: 'MONTH',
+                    amountMinor: plan.amountMinor,
+                    taxBehavior: 'UNCONFIGURED',
+                    effectiveFrom: now,
+                  },
+                }),
+              );
+          }
+          const entitlements: [string, bigint | null, boolean | null][] = [
+            ['storage_bytes', plan.storageBytes, null],
+            ['guests_seat_free', null, true],
+          ];
+          if (plan.seatsEntitlement !== null) {
+            entitlements.push(['seats', BigInt(plan.seatsEntitlement), null]);
+          }
+          if (!plan.isDefaultFree) {
+            entitlements.push(['extra_storage_gb_price_minor', BigInt(EXTRA_STORAGE_GB_PRICE_MINOR), null]);
+            entitlements.push(['grace_days', 7n, null]);
+            entitlements.push(['retention_days', 90n, null]);
+          }
+          for (const [key, valueNumeric, valueBool] of entitlements) {
+            await tx.planEntitlement.upsert({
+              where: { planId_key: { planId: row.id, key } },
+              create: { planId: row.id, key, valueNumeric, valueBool },
+              update: { valueNumeric, valueBool },
+            });
+          }
+        }
+        for (const key of ['bank_transfer', 'tax', 'annual_discount']) {
+          await tx.platformSetting.upsert({
+            where: { key },
+            create: { key, value: null },
+            update: {},
+          });
+        }
+        await tx.platformSetting.upsert({
+          where: { key: 'approved_plans_seed_version' },
+          create: {
+            key: 'approved_plans_seed_version',
+            value: { version: APPROVED_PLANS_SEED_VERSION },
+          },
+          update: { value: { version: APPROVED_PLANS_SEED_VERSION } },
+        });
+      }),
+    );
     this.seeded = true;
   }
 

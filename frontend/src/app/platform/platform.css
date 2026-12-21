@@ -79,6 +79,8 @@ a.wdp-row:hover .wdp-row-main b { text-decoration: underline; text-underline-off
   font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .wdp-btn:disabled { opacity: 0.45; cursor: default; }
+.wd-platform a.wdp-btn { color: var(--off); }
+.wd-platform a.wdp-btn-ghost { color: var(--ink); }
 .wdp-btn-ghost { background: transparent; color: var(--ink); border-color: var(--btn-line); }
 .wdp-input, .wdp-select, .wdp-textarea {
   width: 100%; padding: 11px 16px; border-radius: 14px; border: 1px solid var(--btn-line);

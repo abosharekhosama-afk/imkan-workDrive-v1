@@ -1273,5 +1273,9 @@
     "createdBy": "أنشئ بواسطة",
     "anyone": "أي شخص",
     "me": "أنا"
-  }
+  },
+  "support.signInRequired": "سجل الدخول لعرض تذاكرك وإنشاء تذكرة دعم.",
+  "support.signInToCreate": "إنشاء التذاكر متاح بعد تسجيل الدخول بحسابك.",
+  "support.loadError": "تعذر تحميل التذاكر. حاول مرة أخرى.",
+  "support.retry": "حاول مرة أخرى"
 }

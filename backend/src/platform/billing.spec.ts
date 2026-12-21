@@ -396,3 +396,96 @@ describe('manual activation review', () => {
     await expect(svc.downloadReceipt('rcpt-1', { staff: true })).resolves.toBeTruthy();
   });
 });
+
+describe('approved plans seed reconciliation (live pricing defect)', () => {
+  function fakeSeedDb() {
+    const plans: any[] = [
+      { id: 'old-starter', code: 'starter', nameEn: 'Starter', status: 'ACTIVE', visibility: 'PUBLIC', sortOrder: 1 },
+      { id: 'old-pro', code: 'pro', nameEn: 'Pro', status: 'ACTIVE', visibility: 'PUBLIC', sortOrder: 2 },
+      { id: 'old-ent', code: 'enterprise', nameEn: 'Enterprise', status: 'ACTIVE', visibility: 'PUBLIC', sortOrder: 3 },
+    ];
+    const prices: any[] = [
+      { id: 'price-old-starter', planId: 'old-starter', interval: 'MONTH', currency: 'USD', amountMinor: 0, effectiveTo: null, effectiveFrom: new Date(0) },
+      { id: 'price-old-pro', planId: 'old-pro', interval: 'MONTH', currency: 'USD', amountMinor: 1200, effectiveTo: null, effectiveFrom: new Date(0) },
+    ];
+    const entitlements: any[] = [
+      { planId: 'old-starter', key: 'storage_bytes', valueNumeric: 10n * GIB, valueBool: null },
+    ];
+    const settings = new Map<string, any>();
+    const subscriptions = [{ id: 'sub-1', planId: 'old-pro', priceId: 'price-old-pro' }];
+    const db: any = {
+      plan: {
+        updateMany: async ({ where, data }: any) => {
+          for (const p of plans) {
+            if (!where.code.notIn.includes(p.code) && p.status === where.status && p.visibility === where.visibility) Object.assign(p, data);
+          }
+        },
+        upsert: async ({ where, create, update }: any) => {
+          const found = plans.find((p) => p.code === where.code);
+          if (found) { Object.assign(found, update); return found; }
+          plans.push({ ...create }); return plans[plans.length - 1];
+        },
+      },
+      planPrice: {
+        findFirst: async ({ where }: any) =>
+          prices.filter((p) => p.planId === where.planId && !p.effectiveTo).at(-1) ?? null,
+        update: async ({ where, data }: any) => Object.assign(prices.find((p) => p.id === where.id), data),
+        create: async ({ data }: any) => {
+          if (data.id && prices.some((p) => p.id === data.id)) throw new Error('duplicate id');
+          const row = { id: data.id ?? `price-${prices.length + 1}`, effectiveTo: null, ...data };
+          prices.push(row); return row;
+        },
+      },
+      planEntitlement: {
+        upsert: async ({ where, create, update }: any) => {
+          const found = entitlements.find((e) => e.planId === where.planId_key.planId && e.key === where.planId_key.key);
+          if (found) { Object.assign(found, update); return found; }
+          entitlements.push({ ...create }); return entitlements[entitlements.length - 1];
+        },
+      },
+      platformSetting: {
+        findUnique: async ({ where }: any) => settings.get(where.key) ?? null,
+        upsert: async ({ where, create, update }: any) => {
+          const found = settings.get(where.key);
+          if (found) { Object.assign(found, update); return found; }
+          settings.set(where.key, { ...create }); return settings.get(where.key);
+        },
+      },
+    };
+    db.$transaction = async (fn: any) => fn(db);
+    return { db, plans, prices, entitlements, settings, subscriptions };
+  }
+
+  it('retires old public plans, corrects approved price/storage, preserves subscriptions', async () => {
+    const { db, plans, prices, entitlements, subscriptions } = fakeSeedDb();
+    const svc = new BillingService(db, { get: () => 's' } as any, undefined);
+    await svc.ensureSeeded();
+    const pub = plans.filter((p) => p.status === 'ACTIVE' && p.visibility === 'PUBLIC').map((p) => p.code).sort();
+    expect(pub).toEqual(['business', 'free', 'starter', 'team']);
+    expect(plans.find((p) => p.code === 'pro')).toMatchObject({ status: 'ARCHIVED', visibility: 'PRIVATE' });
+    expect(plans.find((p) => p.code === 'enterprise')).toMatchObject({ status: 'ARCHIVED', visibility: 'PRIVATE' });
+    const starter = plans.find((p) => p.code === 'starter');
+    expect(starter.minSeats).toBe(3);
+    const current = prices.filter((p) => p.planId === starter.id && !p.effectiveTo);
+    expect(current).toHaveLength(1);
+    expect(current[0].amountMinor).toBe(300);
+    expect(prices.find((p) => p.id === 'price-old-starter').effectiveTo).not.toBeNull();
+    expect(entitlements.find((e) => e.planId === starter.id && e.key === 'storage_bytes').valueNumeric).toBe(100n * GIB);
+    // Existing subscription on the retired plan is untouched.
+    expect(subscriptions[0]).toEqual({ id: 'sub-1', planId: 'old-pro', priceId: 'price-old-pro' });
+    expect(prices.find((p) => p.id === 'price-old-pro').effectiveTo).toBeNull();
+  });
+
+  it('is a no-op after the seed marker, preserving later owner price edits', async () => {
+    const { db, prices } = fakeSeedDb();
+    const svc = new BillingService(db, { get: () => 's' } as any, undefined);
+    await svc.ensureSeeded();
+    const starterPrice = prices.filter((p) => !p.effectiveTo && p.amountMinor === 300)[0];
+    starterPrice.amountMinor = 350; // owner edit after seed
+    const count = prices.length;
+    const svc2 = new BillingService(db, { get: () => 's' } as any, undefined);
+    await svc2.ensureSeeded();
+    expect(prices).toHaveLength(count);
+    expect(starterPrice.amountMinor).toBe(350);
+  });
+});
