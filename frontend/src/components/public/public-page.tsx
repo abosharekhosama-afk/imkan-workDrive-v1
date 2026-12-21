@@ -2,50 +2,55 @@
 
 import Link from "next/link";
 import { PAGES, UI } from "./content";
-import { Illustration } from "./illustrations";
-import { ClosingCta, PublicShell, useLang } from "./public-shell";
+import { MiniMock, type MockKind } from "./grok-mocks";
+import { ClosingCta, Divider, PublicShell, SectionHead, useLang } from "./public-shell";
 
 /**
- * Public subpages in the second-reference system: light split hero with
- * blue eyebrow (focus only), alternating white / black / lime-beige
- * blocks, circled-check bullets, tall image cards on index pages.
+ * Public subpages in the Grok product-page system: asymmetric hero,
+ * hairline dividers with black tick, tinted cards with white UI mocks,
+ * check lists, index product cards. No dark sections.
  */
 
-function Tick({ light = false }: { light?: boolean }) {
+const MOCK_BY_ART: Record<string, MockKind> = {
+  files: "files", office: "office", workflows: "workflows", admin: "admin",
+  teams: "teams", operations: "workflows", external: "share", developers: "developers",
+  services: "collect", security: "admin", collect: "collect", integrations: "developers", hero: "files",
+};
+
+function Tick() {
   return (
-    <span className="pub-tick" aria-hidden style={light ? { background: "#fff", color: "#121212" } : undefined}>
+    <span className="pub-tick" aria-hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5L19.5 7" /></svg>
     </span>
   );
 }
 
-function PageHero({ title, sub, art, eyebrow }: { title: string; sub: string; art: Parameters<typeof Illustration>[0]["kind"]; eyebrow: string }) {
+function PageHero({ title, sub, art, eyebrow }: { title: string; sub: string; art: string; eyebrow: string }) {
   const lang = useLang();
   const t = UI[lang];
-  const ar = lang === "ar";
   return (
-    <section>
-      <div
-        className="pub-wrap"
-        style={{
-          display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))",
-          gap: "clamp(40px,6vw,80px)", alignItems: "center",
-          paddingBlock: "clamp(56px,7vw,96px)",
-        }}
-      >
+    <section className="pub-wrap" style={{ paddingBlock: "66px 72px" }}>
+      <p className="pub-reveal" style={{ display: "flex", alignItems: "center", gap: 14, margin: 0, fontSize: 13.5 }}>
+        <b style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>WorkDrive</b>
+        <span aria-hidden style={{ width: 1, height: 16, background: "var(--btn-line)" }} />
+        <span style={{ color: "var(--muted)" }}>{eyebrow}</span>
+      </p>
+      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, alignItems: "start", marginTop: 26 }} className="gk-page-hero">
         <div className="pub-reveal">
-          <p className="pub-eyebrow">{eyebrow}</p>
-          <h1 className="pub-display" style={{ fontSize: "clamp(36px,4.6vw,60px)" }}>{title}</h1>
-          <p className="pub-body" style={{ fontSize: 16.5, maxWidth: 520, margin: "26px 0 34px" }}>{sub}</p>
-          <span style={{ display: "inline-flex", gap: 12, flexWrap: "wrap" }}>
-            <Link href="/auth/signup" className="pub-btn pub-btn-black">{t.create} {ar ? "←" : "→"}</Link>
+          <h1 className="pub-h1" style={{ fontSize: "clamp(38px,4.8vw,60px)" }}>{title}</h1>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 36 }}>
+            <Link href="/auth/signup" className="pub-btn pub-btn-black">{t.create}</Link>
             <Link href="/auth/login" className="pub-btn pub-btn-outline">{t.signIn}</Link>
-          </span>
+          </div>
         </div>
-        <div className="pub-reveal" style={{ borderRadius: 24, overflow: "hidden" }}>
-          <Illustration kind={art} label={title} />
+        <p className="pub-reveal" style={{ fontSize: 18, lineHeight: 1.55, margin: 0, paddingTop: 10, color: "var(--muted)" }}>{sub}</p>
+      </div>
+      <div className="pub-reveal" style={{ background: "var(--card)", borderRadius: 28, padding: "clamp(20px,3.5vw,40px)", marginTop: 56, overflow: "hidden" }}>
+        <div style={{ maxWidth: 680, marginInline: "auto", marginBottom: -64 }}>
+          <MiniMock kind={MOCK_BY_ART[art] ?? "files"} lang={lang} />
         </div>
       </div>
+      <style>{`@media (max-width:900px){.gk-page-hero{grid-template-columns:minmax(0,1fr)!important}}`}</style>
     </section>
   );
 }
@@ -61,39 +66,29 @@ export function PublicPageView({ slug }: { slug: string }) {
   return (
     <PublicShell>
       <PageHero title={page.title} sub={page.sub} art={page.art} eyebrow={eyebrow} />
-      {page.blocks.map((block, i) => {
-        const black = i === 1;
-        const soft = i === 2;
-        return (
-          <section
-            key={block.title}
-            style={{
-              background: black ? "var(--black)" : soft ? (slug.length % 2 ? "var(--lime)" : "var(--beige)") : "transparent",
-              color: black ? "#fff" : soft ? "#1E2416" : "var(--ink)",
-              paddingBlock: "clamp(64px,8vw,112px)",
-            }}
-          >
-            <div
-              className="pub-wrap pub-reveal"
-              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))", gap: "clamp(36px,5vw,72px)", alignItems: "center" }}
-            >
-              <div style={{ order: i % 2 ? 2 : 1 }}>
-                <p className={`pub-eyebrow${black ? " is-gold" : ""}`}>0{i + 1} / 0{page.blocks.length}</p>
-                <h2 className="pub-display" style={{ fontSize: "clamp(30px,4vw,50px)" }}>{block.title}</h2>
-                <p style={{ fontSize: 16, lineHeight: 1.85, maxWidth: 520, margin: "24px 0 30px", color: black ? "var(--muted-d)" : soft ? "#4B4B45" : "var(--muted)" }}>{block.body}</p>
-                <ul className={`pub-check${black ? " is-light" : ""}`}>
+      {page.blocks.map((block, i) => (
+        <div key={block.title}>
+          <Divider />
+          <section className="pub-wrap pub-section">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "clamp(32px,5vw,72px)", alignItems: "center" }} className="gk-block">
+              <div className="pub-reveal" style={{ order: i % 2 ? 2 : 1 }}>
+                <p className="pub-eyebrow" style={{ marginBottom: 14 }}>0{i + 1} / 0{page.blocks.length}</p>
+                <h2 className="pub-h2">{block.title}</h2>
+                <p className="pub-sub" style={{ margin: "16px 0 26px", maxWidth: 500 }}>{block.body}</p>
+                <ul className="pub-check">
                   {block.bullets.map((b) => (
-                    <li key={b}><Tick light={black} />{b}</li>
+                    <li key={b}><Tick />{b}</li>
                   ))}
                 </ul>
               </div>
-              <div style={{ order: i % 2 ? 1 : 2, borderRadius: 24, overflow: "hidden" }}>
-                <Illustration kind={block.art} label={block.title} dark={black} />
+              <div className="pub-reveal" style={{ order: i % 2 ? 1 : 2, background: "var(--card)", borderRadius: 24, padding: "clamp(20px,3vw,36px)" }}>
+                <MiniMock kind={MOCK_BY_ART[block.art] ?? "files"} lang={lang} />
               </div>
             </div>
           </section>
-        );
-      })}
+        </div>
+      ))}
+      <style>{`@media (max-width:860px){.gk-block{grid-template-columns:minmax(0,1fr)!important}.gk-block>div{order:initial!important}}`}</style>
       <ClosingCta />
     </PublicShell>
   );
@@ -125,37 +120,48 @@ export function IndexPageView({ kind }: { kind: "products" | "solutions" }) {
     : ar ? "ابدأ من فريقك أو عملياتك أو مشاركتك الخارجية أو تكاملاتك." : "Start from your team, your operations, your external sharing or your integrations.";
   return (
     <PublicShell>
-      <style>{`
-        .pv-index-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
-        .pv-index-card{position:relative;border-radius:20px;overflow:hidden;min-height:420px;display:block}
-        .pv-index-card:nth-child(2),.pv-index-card:nth-child(4){margin-top:36px}
-        .pv-index-card .pv-index-art{position:absolute;inset:0}
-        .pv-index-card .pv-index-art svg{width:100%;height:100%!important;display:block}
-        .pv-index-plus{position:absolute;top:16px;inset-inline-end:16px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.82);color:#121212;display:grid;place-items:center;font-size:22px;z-index:2;transition:transform .4s cubic-bezier(.22,1,.36,1)}
-        .pv-index-card:hover .pv-index-plus{transform:rotate(90deg)}
-        .pv-index-label{position:absolute;inset-inline:0;bottom:0;padding:64px 24px 24px;background:linear-gradient(transparent,rgba(10,10,10,.86));color:#fff;z-index:1}
-        @media (prefers-reduced-motion:reduce){.pv-index-card:hover .pv-index-plus{transform:none}}
-        @media (max-width:1020px){.pv-index-grid{grid-template-columns:1fr 1fr}.pv-index-card{min-height:340px;margin-top:0!important}}
-        @media (max-width:600px){.pv-index-grid{grid-template-columns:minmax(0,1fr)}.pv-index-card{min-height:300px}}
-      `}</style>
       <PageHero title={title} sub={sub} art={kind === "products" ? "files" : "teams"} eyebrow={kind === "products" ? t.products : t.solutions} />
-      <section style={{ paddingBlock: "clamp(24px,4vw,48px) clamp(72px,9vw,120px)" }}>
-        <div className="pub-wrap">
-          <div className="pv-index-grid">
-            {items.map(([slug, name, desc]) => (
-              <Link key={slug} href={`/${kind}/${slug}`} className="pv-index-card pub-reveal">
-                <span className="pv-index-art" aria-hidden>
-                  <Illustration kind={PAGES[lang][slug].art} label="" />
-                </span>
-                <span className="pv-index-plus" aria-hidden>+</span>
-                <span className="pv-index-label">
-                  <span className="pub-display" style={{ display: "block", fontSize: 21, marginBottom: 7 }}>{name}</span>
-                  <span style={{ display: "block", fontSize: 14, lineHeight: 1.65, color: "#D8D4C8" }}>{desc}</span>
-                </span>
-              </Link>
-            ))}
+      <Divider />
+      <section className="pub-wrap pub-section">
+        <SectionHead
+          eyebrow={kind === "products" ? t.products : t.solutions}
+          title={ar ? "استكشف كل جزء" : "Explore each part"}
+        />
+        <div className="pub-grid3">
+          {items.slice(0, 3).map(([slug, name, desc]) => (
+            <Link key={slug} href={`/${kind}/${slug}`} className="pub-card pub-reveal" style={{ minHeight: 420 }}>
+              <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+                <h3 className="pub-h3">{name}</h3>
+                <span className="pub-eyebrow" style={{ fontSize: 11 }}>{kind === "products" ? t.products : t.solutions}</span>
+              </span>
+              <p className="pub-body" style={{ marginTop: 12 }}>{desc}</p>
+              <span style={{ marginTop: "auto", paddingTop: 26, marginBottom: -52, display: "block" }}>
+                <MiniMock kind={MOCK_BY_ART[PAGES[lang][slug].art] ?? "files"} lang={lang} />
+              </span>
+            </Link>
+          ))}
+          <Link href={`/${kind}/${items[3][0]}`} className="pub-card pub-reveal" style={{ minHeight: 340 }}>
+            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+              <h3 className="pub-h3">{items[3][1]}</h3>
+              <span className="pub-eyebrow" style={{ fontSize: 11 }}>{kind === "products" ? t.products : t.solutions}</span>
+            </span>
+            <p className="pub-body" style={{ marginTop: 12 }}>{items[3][2]}</p>
+            <span style={{ marginTop: "auto", paddingTop: 26, marginBottom: -52, display: "block" }}>
+              <MiniMock kind={MOCK_BY_ART[PAGES[lang][items[3][0]].art] ?? "files"} lang={lang} />
+            </span>
+          </Link>
+          <div className="pub-card is-dashed pub-reveal" style={{ gridColumn: "span 2", minHeight: 340 }}>
+            <h3 className="pub-h3">{ar ? "مساحة عملك" : "Your workspace"}</h3>
+            <p className="pub-body" style={{ marginTop: 12, maxWidth: 460 }}>
+              {ar ? "جهّز مجلدات الفريق وادعُ أشخاصك وأحضر تخزينك الحالي." : "Set up team folders, invite your people, and bring existing storage in."}
+            </p>
+            <span style={{ marginTop: "auto", paddingTop: 26, display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <Link href="/auth/signup" className="pub-btn pub-btn-black">{t.create}</Link>
+              <Link href="/auth/login" className="pub-btn pub-btn-outline">{t.signIn}</Link>
+            </span>
           </div>
         </div>
+        <style>{`@media (max-width:680px){.pub-card.is-dashed{grid-column:auto!important}}`}</style>
       </section>
       <ClosingCta />
     </PublicShell>

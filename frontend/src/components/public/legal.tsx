@@ -56,15 +56,15 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
     <PublicShell>
       <section>
         <div className="pub-wrap" style={{ paddingBlock: "clamp(56px,7vw,96px) clamp(32px,4vw,48px)" }}>
-          <p className="pub-eyebrow">IMKAN WorkDrive</p>
-          <h1 className="pub-display" style={{ fontSize: "clamp(38px,5vw,64px)" }}>{doc.title}</h1>
+          <p className="pub-eyebrow" style={{ marginBottom: 16 }}>IMKAN WorkDrive</p>
+          <h1 className="pub-display" style={{ fontSize: "clamp(38px,4.8vw,60px)" }}>{doc.title}</h1>
         </div>
       </section>
       <section style={{ paddingBottom: "clamp(72px,9vw,120px)" }}>
         <div className="pub-wrap" style={{ maxWidth: 980 }}>
           {doc.sections.map(([heading, body], i) => (
             <div key={heading} className="pub-reveal" style={{ display: "grid", gridTemplateColumns: "64px 1fr", gap: 24, paddingBlock: 32, borderTop: "1px solid var(--line)" }}>
-              <span aria-hidden style={{ fontSize: 15, fontWeight: 800, color: "var(--gold)", paddingTop: 6 }}>0{i + 1}</span>
+              <span aria-hidden style={{ fontSize: 15, fontWeight: 800, color: "var(--muted)", paddingTop: 6 }}>0{i + 1}</span>
               <div>
                 <h2 className="pub-display" style={{ fontSize: "clamp(21px,2.6vw,30px)", marginBottom: 12 }}>{heading}</h2>
                 <p className="pub-body" style={{ fontSize: 16, margin: 0, maxWidth: 680 }}>{body}</p>

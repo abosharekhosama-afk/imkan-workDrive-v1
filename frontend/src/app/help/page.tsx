@@ -29,7 +29,7 @@ export default function HelpPage() {
     <PublicShell>
     <main className="pub-wrap" style={{ maxWidth: 900, paddingBlock: "clamp(48px,7vw,88px)" }}>
       <header style={{ marginBottom: 44 }}>
-        <p className="pub-eyebrow">IMKAN WorkDrive</p>
+        <p className="pub-eyebrow" style={{ marginBottom: 16 }}>IMKAN WorkDrive</p>
         <h1 className="pub-display" style={{ fontSize: "clamp(34px,4.6vw,56px)" }}>{label("help.title")}</h1>
         <p className="pub-body" style={{ marginTop: 16, fontSize: 16 }}>{label("help.subtitle")}</p>
       </header>
@@ -48,7 +48,7 @@ export default function HelpPage() {
                   style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "18px 20px", textAlign: "start", fontSize: 15.5, fontWeight: 600, background: "none", border: 0, cursor: "pointer", color: "inherit", fontFamily: "inherit" }}
                 >
                   <span>{item.q}</span>
-                  <span aria-hidden="true" style={{ color: "var(--gold)", fontSize: 20 }}>{open ? "−" : "+"}</span>
+                  <span aria-hidden="true" style={{ color: "var(--muted)", fontSize: 20 }}>{open ? "−" : "+"}</span>
                 </button>
                 {open ? <p style={{ borderTop: "1px solid var(--line)", padding: "16px 20px", fontSize: 15, lineHeight: 1.8, color: "var(--muted)", margin: 0 }}>{item.a}</p> : null}
               </div>
@@ -57,9 +57,9 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section aria-labelledby="help-support-heading" style={{ borderRadius: 20, background: "var(--beige)", color: "#241E12", padding: "clamp(28px,4vw,44px)", marginTop: 44 }}>
+      <section aria-labelledby="help-support-heading" style={{ borderRadius: 20, background: "var(--card)", color: "var(--ink)", padding: "clamp(28px,4vw,44px)", marginTop: 44 }}>
         <h2 id="help-support-heading" className="pub-display" style={{ fontSize: 24 }}>{label("help.supportTitle")}</h2>
-        <p style={{ margin: "12px 0 24px", fontSize: 15, lineHeight: 1.8, color: "#4B4230" }}>{label("help.supportDescription")}</p>
+        <p style={{ margin: "12px 0 24px", fontSize: 15, lineHeight: 1.8, color: "var(--muted)" }}>{label("help.supportDescription")}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/settings" className="pub-btn pub-btn-black">{label("help.contactSupport")}</Link>
           <a href="mailto:support@imkan.workdrive" className="pub-btn pub-btn-outline" style={{ background: "transparent" }}>{label("help.sendFeedback")}</a>
