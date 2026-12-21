@@ -16,6 +16,7 @@ import {
 } from './platform-roles';
 import { ipAllowed, normalizeIpRules } from './platform-ops-logic';
 import { ConfigService } from '@nestjs/config';
+import { PlatformBootstrapService } from './platform-bootstrap.service';
 import { Optional } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 
@@ -55,6 +56,7 @@ export class PlatformGuard implements CanActivate {
     private readonly prisma: PrismaService,
     private readonly reflector: Reflector,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly bootstrap?: PlatformBootstrapService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -77,7 +79,7 @@ export class PlatformGuard implements CanActivate {
 
     if (!user?.sub || user.integrationKey) deny();
 
-    const staff = await this.prisma.platformStaff.findUnique({
+    const findStaff = () => this.prisma.platformStaff.findUnique({
       where: { userId: user!.sub },
       select: {
         id: true,
@@ -89,6 +91,13 @@ export class PlatformGuard implements CanActivate {
         user: { select: { email: true, name: true } },
       },
     });
+    let staff = await findStaff();
+    if ((!staff || staff.status !== 'ACTIVE') && this.bootstrap) {
+      // Owner bootstrap re-evaluation: account/env may have been set
+      // after boot. Grants only the signed-in configured email.
+      await this.bootstrap.evaluateForAuthenticatedUser(user!.sub);
+      staff = await findStaff();
+    }
 
     if (!staff || staff.status !== 'ACTIVE') deny();
     if (!canAccessPlatform(staff!.role, access)) deny();

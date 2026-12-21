@@ -1273,5 +1273,9 @@
     "createdBy": "Created by",
     "anyone": "Anyone",
     "me": "Me"
-  }
+  },
+  "support.signInRequired": "Sign in to view your tickets and create a support ticket.",
+  "support.signInToCreate": "Creating tickets is available after you sign in to your account.",
+  "support.loadError": "Could not load tickets. Please try again.",
+  "support.retry": "Try again"
 }

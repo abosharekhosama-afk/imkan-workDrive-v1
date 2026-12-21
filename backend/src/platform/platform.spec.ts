@@ -397,3 +397,55 @@ describe('first-owner bootstrap', () => {
     ).resolves.toBe('user-not-found');
   });
 });
+
+describe('owner bootstrap on authenticated platform access', () => {
+  it('grants the signed-in configured email case/whitespace-insensitively and audits', async () => {
+    const { prisma, auditCreate } = serviceMock({
+      user: { findUnique: jest.fn(async () => ({ id: 'user-2', email: '  Y@Example.COM ' })) },
+    });
+    const bootstrap = new PlatformBootstrapService(prisma as never);
+    await expect(bootstrap.evaluateForAuthenticatedUser('user-2', ' y@example.com ')).resolves.toBe('granted');
+    expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'platform_staff.bootstrap_grant' }),
+    }));
+  });
+
+  it('never grants a different signed-in account', async () => {
+    const { prisma } = serviceMock();
+    const bootstrap = new PlatformBootstrapService(prisma as never);
+    await expect(bootstrap.evaluateForAuthenticatedUser('user-2', 'owner@example.com')).resolves.toBe('email-mismatch');
+    expect((prisma.platformStaff as { create: jest.Mock }).create).not.toHaveBeenCalled();
+  });
+
+  it('is idempotent for an already-active matching owner', async () => {
+    const { prisma } = serviceMock({
+      platformStaff: {
+        count: jest.fn(async () => 1),
+        findUnique: jest.fn(async () => ({ id: 'staff-1', role: 'PLATFORM_OWNER', status: 'ACTIVE' })),
+        create: jest.fn(), update: jest.fn(),
+      },
+    });
+    const bootstrap = new PlatformBootstrapService(prisma as never);
+    await expect(bootstrap.evaluateForAuthenticatedUser('user-2', 'y@example.com')).resolves.toBe('already-owner');
+    expect((prisma.platformStaff as { create: jest.Mock }).create).not.toHaveBeenCalled();
+  });
+
+  it('guard re-evaluates bootstrap then allows the newly granted owner', async () => {
+    let staff: StaffRow = null;
+    const prisma = {
+      platformStaff: {
+        findUnique: jest.fn(async () => staff),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+      },
+    };
+    const reflector = { getAllAndOverride: jest.fn(() => 'read') } as unknown as Reflector;
+    const bootstrap = {
+      evaluateForAuthenticatedUser: jest.fn(async () => { staff = staffRow('PLATFORM_OWNER'); return 'granted'; }),
+    };
+    const guard = new PlatformGuard(prisma as never, reflector, undefined, bootstrap as never);
+    const { ctx, request } = contextWith({ sub: 'user-1' });
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(bootstrap.evaluateForAuthenticatedUser).toHaveBeenCalledWith('user-1');
+    expect((request.platformStaff as { role: string }).role).toBe('PLATFORM_OWNER');
+  });
+});
