@@ -22,7 +22,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { getTenantStore } from '../auth/tenant-context';
-import { buildTenantObjectKey, parseTenantObjectKey, buildPublicTemplateObjectKey, encodeS3CopySource, isPublicTemplateObjectKey, isBackupObjectKey, assertAllowedObjectKey } from './object-key';
+import { buildTenantObjectKey, parseTenantObjectKey, buildPublicTemplateObjectKey, encodeS3CopySource, isPublicTemplateObjectKey, isBackupObjectKey, assertAllowedObjectKey, isPlatformPrivateObjectKey, parsePlatformPrivateObjectKey } from './object-key';
 // backup key helpers imported below if needed
 import { contentDispositionInline } from '../common/content-disposition';
 import {
@@ -108,7 +108,7 @@ export class S3CompatibleStorageAdapter implements StorageService {
   }
 
   async deleteStoredObject(storageKey: string): Promise<void> {
-    if (!isPublicTemplateObjectKey(storageKey)) parseTenantObjectKey(storageKey);
+    if (!isPublicTemplateObjectKey(storageKey) && !isPlatformPrivateObjectKey(storageKey)) parseTenantObjectKey(storageKey);
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket(), Key: storageKey }));
   }
 
@@ -135,7 +135,9 @@ export class S3CompatibleStorageAdapter implements StorageService {
 
   async readStoredObject(storageKey: string): Promise<Buffer> {
     assertAllowedObjectKey(storageKey);
-    if (isPublicTemplateObjectKey(storageKey) || isBackupObjectKey(storageKey)) {
+    if (isPlatformPrivateObjectKey(storageKey)) {
+      if (parsePlatformPrivateObjectKey(storageKey)!.orgId !== this.requireOrgId()) throw new ForbiddenException('Resource does not belong to this organization');
+    } else if (isPublicTemplateObjectKey(storageKey) || isBackupObjectKey(storageKey)) {
       // allowed namespaces
     } else {
       const source = parseTenantObjectKey(storageKey);
@@ -269,7 +271,11 @@ export class S3CompatibleStorageAdapter implements StorageService {
    */
   async assertStoredObjectExists(storageKey: string): Promise<void> {
     assertAllowedObjectKey(storageKey);
-    if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
+    if (isPlatformPrivateObjectKey(storageKey)) {
+      if (parsePlatformPrivateObjectKey(storageKey)!.orgId !== this.requireOrgId()) {
+        throw new ForbiddenException('Resource does not belong to this organization');
+      }
+    } else if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
       const parsed = parseTenantObjectKey(storageKey);
       if (parsed.orgId !== this.requireOrgId()) {
         throw new ForbiddenException('Resource does not belong to this organization');
@@ -298,7 +304,12 @@ export class S3CompatibleStorageAdapter implements StorageService {
     if (request.storageKey) {
       // Live tenant keys must match org. Backup namespace + public templates are
       // validated by assertAllowedObjectKey in copy/read paths (not tenant UUID shape).
-      if (
+      if (isPlatformPrivateObjectKey(request.storageKey)) {
+        const parsed = parsePlatformPrivateObjectKey(request.storageKey)!;
+        if (parsed.orgId !== orgId) {
+          throw new ForbiddenException('Storage key does not belong to this organization');
+        }
+      } else if (
         !isPublicTemplateObjectKey(request.storageKey) &&
         !isBackupObjectKey(request.storageKey)
       ) {

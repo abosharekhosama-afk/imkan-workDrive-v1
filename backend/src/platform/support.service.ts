@@ -7,6 +7,8 @@ import type { AccessTokenPayload } from '../auth/jwt.types';
 import { MailService } from '../mail/mail.service';
 import { writePlatformAudit, type PlatformActor } from './platform-audit';
 import { clampPagination } from './platform-roles';
+import { PlatformAttachmentService } from './platform-attachment.service';
+import { recordUsageEvent } from './usage-recorder';
 import { ATTACHMENT_MAX_COUNT, SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUSES, canTransition, isValidRating, slaDue, slaState, validateAttachment, type SupportPriority } from './support-logic';
 
 /**
@@ -19,13 +21,13 @@ import { ATTACHMENT_MAX_COUNT, SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_S
  */
 @Injectable()
 export class SupportService {
-  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService, @Optional() private readonly mail?: MailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService, @Optional() private readonly mail?: MailService, @Optional() private readonly attachments?: PlatformAttachmentService) {}
   private db(): any { return this.prisma as any; }
   private crossOrg<T>(fn: () => Promise<T>): Promise<T> { return runWithoutTenant(fn); }
 
   private summary(t: any) {
     const { messages, attachments, ...rest } = t;
-    return { ...rest, sla: slaState(t), attachments: (attachments ?? []).map(({ contentBase64, ...a }: any) => a) };
+    return { ...rest, sla: slaState(t), attachments: (attachments ?? []).map(({ contentBase64, storageKey, ...a }: any) => a) };
   }
   private detail(t: any, includeInternal: boolean) {
     return { ...this.summary(t), messages: (t.messages ?? []).filter((m: any) => includeInternal || !m.internal) };
@@ -44,8 +46,22 @@ export class SupportService {
     return input.map((a) => {
       const v = validateAttachment(a ?? {});
       if (!v.ok) throw new BadRequestException(v.error);
-      return { fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.bytes.length, sha256: createHash('sha256').update(v.bytes).digest('hex'), contentBase64: v.contentBase64 };
+      return { fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.bytes.length, sha256: createHash('sha256').update(v.bytes).digest('hex'), bytes: v.bytes };
     });
+  }
+
+  /** Store attachment bytes in private object storage (R2/local). */
+  private async storeAttachments(orgId: string, uploaderId: string, parsed: any[]) {
+    const stored = [];
+    for (const a of parsed) {
+      if (this.attachments) {
+        const result = await this.attachments.store({ orgId, kind: 'support', uploaderId, fileName: a.fileName, mimeType: a.mimeType, bytes: a.bytes, sha256: a.sha256 });
+        stored.push({ id: result.id, fileName: a.fileName, mimeType: a.mimeType, sizeBytes: a.sizeBytes, sha256: a.sha256, contentBase64: result.contentBase64, storageKey: result.storageKey, scanStatus: result.scanStatus, scanDetail: result.scanDetail });
+      } else {
+        stored.push({ fileName: a.fileName, mimeType: a.mimeType, sizeBytes: a.sizeBytes, sha256: a.sha256, contentBase64: a.bytes.toString('base64'), storageKey: null, scanStatus: 'NOT_SCANNED', scanDetail: 'No malware scan engine configured' });
+      }
+    }
+    return stored;
   }
 
   // ---------- customer side ----------
@@ -60,12 +76,14 @@ export class SupportService {
     return this.crossOrg(async () => {
       const member = await this.db().organizationMembership.findFirst({ where: { userId: user.sub, organizationId: user.org_id, status: 'ACTIVE' }, select: { id: true } });
       if (!member) throw new ForbiddenException('Active organization membership required');
+      const storedAttachments = await this.storeAttachments(user.org_id, user.sub, attachments);
       const ticket = await this.db().$transaction(async (tx: any) => {
         const t = await tx.supportTicket.create({ data: { orgId: user.org_id, requesterId: user.sub, subject, category, priority, ...slaDue(priority) } });
         const msg = await tx.supportTicketMessage.create({ data: { ticketId: t.id, authorId: user.sub, authorType: 'CUSTOMER', body } });
-        for (const a of attachments) await tx.supportTicketAttachment.create({ data: { ticketId: t.id, messageId: msg.id, uploaderId: user.sub, ...a } });
+        for (const a of storedAttachments) await tx.supportTicketAttachment.create({ data: { ticketId: t.id, messageId: msg.id, uploaderId: user.sub, ...a } });
         return tx.supportTicket.findUnique({ where: { id: t.id }, include: { messages: { orderBy: { createdAt: 'asc' } }, attachments: true, organization: { select: { id: true, name: true } }, requester: { select: { id: true, email: true, name: true } }, assignee: { select: { id: true, user: { select: { id: true, email: true, name: true } } } } } });
       });
+      recordUsageEvent(this.prisma, { orgId: user.org_id, metricKey: 'support_tickets', quantity: 1, sourceType: 'SUPPORT', sourceId: ticket.id, actorUserId: user.sub, idempotencyKey: `support-ticket:${ticket.id}` });
       const staff = await this.db().platformStaff.findMany({ where: { status: 'ACTIVE', role: { in: ['SUPPORT','PLATFORM_ADMIN','PLATFORM_OWNER'] } }, select: { userId: true } });
       await Promise.all(staff.map((s: any) => this.notify(user.org_id, s.userId, `Support ticket #${ticket.number}`, subject)));
       return this.detail(ticket, false);
@@ -94,9 +112,10 @@ export class SupportService {
     return this.crossOrg(async () => {
       const t = await this.customerTicket(user, id);
       if (t.status === 'CLOSED') throw new ConflictException('Ticket is closed; reopen it first');
+      const storedAttachments = await this.storeAttachments(t.orgId, user.sub, attachments);
       await this.db().$transaction(async (tx: any) => {
         const msg = await tx.supportTicketMessage.create({ data: { ticketId: id, authorId: user.sub, authorType: 'CUSTOMER', body } });
-        for (const a of attachments) await tx.supportTicketAttachment.create({ data: { ticketId: id, messageId: msg.id, uploaderId: user.sub, ...a } });
+        for (const a of storedAttachments) await tx.supportTicketAttachment.create({ data: { ticketId: id, messageId: msg.id, uploaderId: user.sub, ...a } });
         await tx.supportTicket.update({ where: { id }, data: { status: t.status === 'WAITING_CUSTOMER' || t.status === 'RESOLVED' ? 'IN_PROGRESS' : t.status, resolvedAt: null } });
       });
       if (t.assignee) await this.notify(t.orgId, t.assignee.user.id, `Support ticket #${t.number} reply`, t.subject);
@@ -126,7 +145,22 @@ export class SupportService {
       const a = await this.db().supportTicketAttachment.findFirst({ where: { id: attachmentId, ticketId }, include: { ticket: { select: { orgId: true, requesterId: true } } } });
       if (!a) throw new NotFoundException('Attachment not found');
       if (!staff && (!user || a.ticket.orgId !== user.org_id || a.ticket.requesterId !== user.sub)) throw new NotFoundException('Attachment not found');
-      return { fileName: a.fileName, mimeType: a.mimeType, bytes: Buffer.from(a.contentBase64, 'base64') };
+      const bytes = this.attachments
+        ? await this.attachments.read({ orgId: a.ticket.orgId, storageKey: a.storageKey, contentBase64: a.contentBase64 })
+        : Buffer.from(a.contentBase64 ?? '', 'base64');
+      return { fileName: a.fileName, mimeType: a.mimeType, bytes, scanStatus: a.scanStatus ?? 'NOT_SCANNED' };
+    });
+  }
+
+  /** Short-lived signed URL after the same ownership check as download. */
+  async signedAttachmentUrl(user: AccessTokenPayload | null, ticketId: string, attachmentId: string, staff: boolean) {
+    return this.crossOrg(async () => {
+      const a = await this.db().supportTicketAttachment.findFirst({ where: { id: attachmentId, ticketId }, include: { ticket: { select: { orgId: true, requesterId: true } } } });
+      if (!a) throw new NotFoundException('Attachment not found');
+      if (!staff && (!user || a.ticket.orgId !== user.org_id || a.ticket.requesterId !== user.sub)) throw new NotFoundException('Attachment not found');
+      if (!this.attachments || !a.storageKey) return { url: null, expiresInSeconds: null, scanStatus: a.scanStatus ?? 'NOT_SCANNED' };
+      const signed = await this.attachments.signedDownloadUrl({ orgId: a.ticket.orgId, attachmentId: a.id, storageKey: a.storageKey, fileName: a.fileName, mimeType: a.mimeType });
+      return { url: signed?.url ?? null, expiresInSeconds: signed?.expiresInSeconds ?? null, scanStatus: a.scanStatus ?? 'NOT_SCANNED' };
     });
   }
 
@@ -204,9 +238,10 @@ export class SupportService {
     const attachments = internal ? [] : this.parseAttachments(input?.attachments);
     return this.crossOrg(async () => {
       const t = await this.platformTicket(actor, id);
+      const storedAttachments = await this.storeAttachments(t.orgId, actor.userId, attachments);
       await this.db().$transaction(async (tx: any) => {
         const msg = await tx.supportTicketMessage.create({ data: { ticketId: id, authorId: actor.userId, authorType: 'STAFF', internal, body } });
-        for (const a of attachments) await tx.supportTicketAttachment.create({ data: { ticketId: id, messageId: msg.id, uploaderId: actor.userId, ...a } });
+        for (const a of storedAttachments) await tx.supportTicketAttachment.create({ data: { ticketId: id, messageId: msg.id, uploaderId: actor.userId, ...a } });
         const data: any = {};
         if (!internal && !t.firstRespondedAt) data.firstRespondedAt = new Date();
         if (!internal && (t.status === 'NEW' || t.status === 'IN_PROGRESS')) data.status = 'WAITING_CUSTOMER';

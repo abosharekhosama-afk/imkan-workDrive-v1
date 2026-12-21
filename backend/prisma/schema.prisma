@@ -176,6 +176,7 @@ enum NotificationType {
   VERSION_RESTORED
   ACCESS_REQUEST
   SYSTEM
+  BILLING
 }
 
 enum NotificationPriority {
@@ -397,6 +398,21 @@ model Organization {
   platformAuditLogs PlatformAuditLog[]
   platformNotes     PlatformNote[]
   supportTickets    SupportTicket[]
+  subscriptions     Subscription[]
+  limitOverrides    LimitOverride[]
+  limitRaiseRequests LimitRaiseRequest[]
+  manualActivationRequests ManualActivationRequest[]
+  invoices          Invoice[]
+  paymentRecords    PaymentRecord[]
+  usageEvents       UsageEvent[]
+  usageDaily        UsageDaily[]
+  usageAlerts       UsageAlert[]
+  abuseSignals      AbuseSignal[]
+  impersonationSessions ImpersonationSession[]
+  creditNotes       CreditNote[]
+  paymentRefunds    PaymentRefund[]
+  paymentDisputes   PaymentDispute[]
+  paymentReceipts   PaymentReceipt[]
 
   @@map("organizations")
 }
@@ -1887,7 +1903,7 @@ model SecurityPolicy {
 
 model RetentionPolicy {
   id               String       @id @default(uuid()) @db.Char(36)
-  orgId            String       @unique @map("org_id")
+  orgId            String       @unique @map("org_id") @db.Char(36)
   trashDays        Int          @default(30) @map("trash_days")
   deletedItemsDays Int          @default(365) @map("deleted_items_days")
   versionLimit     Int?         @map("version_limit")
@@ -3155,6 +3171,10 @@ model PlatformStaff {
   grantedAt    DateTime            @default(now()) @map("granted_at")
   lastActiveAt DateTime?           @map("last_active_at")
   mfaEnabledAt DateTime?           @map("mfa_enabled_at")
+  mfaSecretEncrypted String?       @map("mfa_secret_encrypted") @db.Text
+  mfaPendingSecretEncrypted String? @map("mfa_pending_secret_encrypted") @db.Text
+  mfaLastUsedStep BigInt?          @map("mfa_last_used_step")
+  mfaRecoveryCodesHash Json?       @map("mfa_recovery_codes_hash")
   ipAllowlist  Json?               @map("ip_allowlist")
   createdAt    DateTime            @default(now()) @map("created_at")
   updatedAt    DateTime            @updatedAt @map("updated_at")
@@ -3162,6 +3182,7 @@ model PlatformStaff {
   user      User  @relation("PlatformStaffUser", fields: [userId], references: [id], onDelete: Cascade)
   grantedBy User? @relation("PlatformStaffGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
   assignedSupportTickets SupportTicket[] @relation("SupportTicketAssignee")
+  impersonationSessions ImpersonationSession[] @relation("ImpersonationStaff")
 
   @@index([role, status])
   @@map("platform_staff")
@@ -3316,7 +3337,12 @@ model SupportTicketAttachment {
   mimeType     String   @map("mime_type") @db.VarChar(120)
   sizeBytes    Int      @map("size_bytes")
   sha256       String   @db.Char(64)
-  contentBase64 String  @map("content_base64") @db.LongText
+  /// Legacy inline bytes. New uploads go to private object storage
+  /// (storageKey) and leave this null; reads fall back to it.
+  contentBase64 String? @map("content_base64") @db.LongText
+  storageKey   String?  @map("storage_key") @db.VarChar(255)
+  scanStatus   AttachmentScanStatus @default(NOT_SCANNED) @map("scan_status")
+  scanDetail   String?  @map("scan_detail") @db.VarChar(255)
   createdAt    DateTime @default(now()) @map("created_at")
 
   ticket   SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
@@ -3341,4 +3367,833 @@ model SupportCannedResponse {
 
   @@index([active, updatedAt])
   @@map("support_canned_responses")
+}
+
+// ---------- Platform billing (Phase 2, plan §4-§10) ----------
+// Money is integer minor units (USD cents). Bank/tax/annual-discount
+// values are NEVER in code: PlatformSetting rows start empty and are
+// configured by the owner from the platform UI.
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum PlanVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum TaxBehavior {
+  INCLUSIVE
+  EXCLUSIVE
+  UNCONFIGURED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  GRACE
+  READ_ONLY
+  CANCELLED
+}
+
+enum SubscriptionSource {
+  FREE
+  TRIAL
+  MANUAL_TRANSFER
+  ADMIN_GRANT
+  GATEWAY
+}
+
+enum LimitRaiseRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ManualActivationKind {
+  NEW
+  RENEWAL
+  UPGRADE
+}
+
+enum ManualActivationStatus {
+  PENDING
+  NEEDS_INFO
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ActivationAuthorType {
+  CUSTOMER
+  STAFF
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum PaymentRecordStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model Plan {
+  id            String         @id @default(uuid()) @db.Char(36)
+  code          String         @unique @db.VarChar(60)
+  nameAr        String         @map("name_ar") @db.VarChar(120)
+  nameEn        String         @map("name_en") @db.VarChar(120)
+  descriptionAr String?        @map("description_ar") @db.Text
+  descriptionEn String?        @map("description_en") @db.Text
+  status        PlanStatus     @default(ACTIVE)
+  visibility    PlanVisibility @default(PUBLIC)
+  sortOrder     Int            @default(0) @map("sort_order")
+  trialDays     Int            @default(14) @map("trial_days")
+  minSeats      Int            @default(1) @map("min_seats")
+  isDefaultFree Boolean        @default(false) @map("is_default_free")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  prices             PlanPrice[]
+  entitlements       PlanEntitlement[]
+  subscriptions      Subscription[]
+  activationRequests ManualActivationRequest[]
+
+  @@index([status, visibility, sortOrder])
+  @@map("plans")
+}
+
+/// Historical price versions: a price change creates a new row and
+/// closes the previous one (effectiveTo); live subscriptions keep the
+/// price row they were sold at.
+model PlanPrice {
+  id            String          @id @default(uuid()) @db.Char(36)
+  planId        String          @map("plan_id") @db.Char(36)
+  currency      String          @default("USD") @db.Char(3)
+  interval      BillingInterval @default(MONTH)
+  amountMinor   Int             @map("amount_minor")
+  taxBehavior   TaxBehavior     @default(UNCONFIGURED) @map("tax_behavior")
+  effectiveFrom DateTime        @default(now()) @map("effective_from")
+  effectiveTo   DateTime?       @map("effective_to")
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  plan               Plan                      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions      Subscription[]
+  activationRequests ManualActivationRequest[]
+
+  @@index([planId, interval, effectiveFrom])
+  @@map("plan_prices")
+}
+
+model PlanEntitlement {
+  id           String   @id @default(uuid()) @db.Char(36)
+  planId       String   @map("plan_id") @db.Char(36)
+  key          String   @db.VarChar(80)
+  valueNumeric BigInt?  @map("value_numeric")
+  valueBool    Boolean? @map("value_bool")
+  valueText    String?  @map("value_text") @db.VarChar(255)
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, key])
+  @@map("plan_entitlements")
+}
+
+model Subscription {
+  id                      String             @id @default(uuid()) @db.Char(36)
+  orgId                   String             @map("org_id") @db.Char(36)
+  /// orgId while the subscription is live, null once cancelled.
+  /// Unique nullable column = at most one live subscription per org.
+  liveOrgKey              String?            @unique @map("live_org_key") @db.Char(36)
+  planId                  String             @map("plan_id") @db.Char(36)
+  priceId                 String?            @map("price_id") @db.Char(36)
+  status                  SubscriptionStatus @default(TRIALING)
+  interval                BillingInterval    @default(MONTH)
+  currency                String             @default("USD") @db.Char(3)
+  amountMinor             Int                @default(0) @map("amount_minor")
+  seats                   Int                @default(1)
+  extraStorageGb          Int                @default(0) @map("extra_storage_gb")
+  source                  SubscriptionSource @default(TRIAL)
+  trialStartsAt           DateTime?          @map("trial_starts_at")
+  trialEndsAt             DateTime?          @map("trial_ends_at")
+  currentPeriodStart      DateTime?          @map("current_period_start")
+  currentPeriodEnd        DateTime?          @map("current_period_end")
+  graceEndsAt             DateTime?          @map("grace_ends_at")
+  readOnlyAt              DateTime?          @map("read_only_at")
+  retentionEndsAt         DateTime?          @map("retention_ends_at")
+  cancelAtPeriodEnd       Boolean            @default(false) @map("cancel_at_period_end")
+  cancelledAt             DateTime?          @map("cancelled_at")
+  scheduledPlanId         String?            @map("scheduled_plan_id") @db.Char(36)
+  scheduledPriceId        String?            @map("scheduled_price_id") @db.Char(36)
+  scheduledSeats          Int?               @map("scheduled_seats")
+  scheduledExtraStorageGb Int?               @map("scheduled_extra_storage_gb")
+  /// Quota the org had before this subscription was assigned, kept for
+  /// audit so an assignment never silently downgrades an existing org.
+  grandfatheredQuotaBytes BigInt?            @map("grandfathered_quota_bytes")
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+
+  organization       Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  plan               Plan                      @relation(fields: [planId], references: [id])
+  price              PlanPrice?                @relation(fields: [priceId], references: [id])
+  events             SubscriptionEvent[]
+  invoices           Invoice[]
+  paymentRecords     PaymentRecord[]
+  dunningAttempts    DunningAttempt[]
+
+  @@index([orgId, status])
+  @@index([status, currentPeriodEnd])
+  @@index([status, trialEndsAt])
+  @@map("subscriptions")
+}
+
+model SubscriptionEvent {
+  id             String              @id @default(uuid()) @db.Char(36)
+  subscriptionId String              @map("subscription_id") @db.Char(36)
+  fromStatus     SubscriptionStatus? @map("from_status")
+  toStatus       SubscriptionStatus  @map("to_status")
+  reason         String?             @db.Text
+  actorType      String              @default("SYSTEM") @map("actor_type") @db.VarChar(20)
+  actorId        String?             @map("actor_id") @db.Char(36)
+  metadata       Json?
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt])
+  @@map("subscription_events")
+}
+
+/// Per-account limit override (raise or lower) with mandatory reason
+/// and optional expiry. Effective limit = active override, else plan.
+model LimitOverride {
+  id           String    @id @default(uuid()) @db.Char(36)
+  orgId        String    @map("org_id") @db.Char(36)
+  key          String    @db.VarChar(80)
+  /// "orgId:key" while active, null once revoked/expired-superseded.
+  activeKey    String?   @unique @map("active_key") @db.VarChar(140)
+  valueNumeric BigInt?   @map("value_numeric")
+  valueBool    Boolean?  @map("value_bool")
+  reason       String    @db.Text
+  grantedById  String    @map("granted_by_id") @db.Char(36)
+  startsAt     DateTime  @default(now()) @map("starts_at")
+  expiresAt    DateTime? @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  revokedById  String?   @map("revoked_by_id") @db.Char(36)
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, key, revokedAt])
+  @@map("limit_overrides")
+}
+
+model LimitRaiseRequest {
+  id             String                    @id @default(uuid()) @db.Char(36)
+  orgId          String                    @map("org_id") @db.Char(36)
+  requestedById  String                    @map("requested_by_id") @db.Char(36)
+  key            String                    @db.VarChar(80)
+  currentValue   BigInt?                   @map("current_value")
+  requestedValue BigInt                    @map("requested_value")
+  reason         String                    @db.Text
+  durationDays   Int?                      @map("duration_days")
+  status         LimitRaiseRequestStatus   @default(PENDING)
+  reviewerId     String?                   @map("reviewer_id") @db.Char(36)
+  reviewedAt     DateTime?                 @map("reviewed_at")
+  reviewNote     String?                   @map("review_note") @db.Text
+  overrideId     String?                   @map("override_id") @db.Char(36)
+  createdAt      DateTime                  @default(now()) @map("created_at")
+  updatedAt      DateTime                  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([orgId, createdAt])
+  @@map("limit_raise_requests")
+}
+
+/// Manual bank-transfer activation. Amount is computed server-side and
+/// locked at submission; a later price change never alters it.
+model ManualActivationRequest {
+  id                     String                 @id @default(uuid()) @db.Char(36)
+  number                 Int                    @unique @default(autoincrement())
+  orgId                  String                 @map("org_id") @db.Char(36)
+  requestedById          String                 @map("requested_by_id") @db.Char(36)
+  planId                 String                 @map("plan_id") @db.Char(36)
+  priceId                String                 @map("price_id") @db.Char(36)
+  kind                   ManualActivationKind   @default(NEW)
+  interval               BillingInterval        @default(MONTH)
+  seats                  Int
+  extraStorageGb         Int                    @default(0) @map("extra_storage_gb")
+  amountMinor            Int                    @map("amount_minor")
+  currency               String                 @default("USD") @db.Char(3)
+  transferDate           DateTime?              @map("transfer_date")
+  senderName             String?                @map("sender_name") @db.VarChar(160)
+  senderBank             String?                @map("sender_bank") @db.VarChar(160)
+  transferReference      String?                @map("transfer_reference") @db.VarChar(120)
+  status                 ManualActivationStatus @default(PENDING)
+  reviewerId             String?                @map("reviewer_id") @db.Char(36)
+  reviewedAt             DateTime?              @map("reviewed_at")
+  reviewNote             String?                @map("review_note") @db.Text
+  approvedSubscriptionId String?                @map("approved_subscription_id") @db.Char(36)
+  approvedInvoiceId      String?                @map("approved_invoice_id") @db.Char(36)
+  expiresAt              DateTime               @map("expires_at")
+  createdAt              DateTime               @default(now()) @map("created_at")
+  updatedAt              DateTime               @updatedAt @map("updated_at")
+
+  organization Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  plan         Plan                      @relation(fields: [planId], references: [id])
+  price        PlanPrice                 @relation(fields: [priceId], references: [id])
+  receipts     ManualActivationReceipt[]
+  messages     ManualActivationMessage[]
+  invoices     Invoice[]
+  paymentRecords PaymentRecord[]
+
+  @@index([status, createdAt])
+  @@index([orgId, createdAt])
+  @@index([transferReference])
+  @@map("manual_activation_requests")
+}
+
+/// Transfer receipt. Private: bytes are only served through an
+/// authorized endpoint or a short-lived HMAC-signed link. SHA-256 is
+/// indexed so reusing the same receipt is detectable (anti-fraud).
+model ManualActivationReceipt {
+  id            String   @id @default(uuid()) @db.Char(36)
+  requestId     String   @map("request_id") @db.Char(36)
+  uploaderId    String   @map("uploader_id") @db.Char(36)
+  fileName      String   @map("file_name") @db.VarChar(255)
+  mimeType      String   @map("mime_type") @db.VarChar(120)
+  sizeBytes     Int      @map("size_bytes")
+  sha256        String   @db.Char(64)
+  contentBase64 String?  @map("content_base64") @db.LongText
+  storageKey    String?  @map("storage_key") @db.VarChar(255)
+  scanStatus    AttachmentScanStatus @default(NOT_SCANNED) @map("scan_status")
+  scanDetail    String?  @map("scan_detail") @db.VarChar(255)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  request ManualActivationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@index([sha256])
+  @@map("manual_activation_receipts")
+}
+
+model ManualActivationMessage {
+  id         String               @id @default(uuid()) @db.Char(36)
+  requestId  String               @map("request_id") @db.Char(36)
+  authorType ActivationAuthorType @map("author_type")
+  authorId   String               @map("author_id") @db.Char(36)
+  body       String               @db.Text
+  internal   Boolean              @default(false)
+  createdAt  DateTime             @default(now()) @map("created_at")
+
+  request ManualActivationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@map("manual_activation_messages")
+}
+
+model Invoice {
+  id                  String        @id @default(uuid()) @db.Char(36)
+  number              Int           @unique @default(autoincrement())
+  orgId               String        @map("org_id") @db.Char(36)
+  subscriptionId      String?       @map("subscription_id") @db.Char(36)
+  activationRequestId String?       @map("activation_request_id") @db.Char(36)
+  status              InvoiceStatus @default(OPEN)
+  currency            String        @default("USD") @db.Char(3)
+  subtotalMinor       Int           @map("subtotal_minor")
+  taxMinor            Int           @default(0) @map("tax_minor")
+  totalMinor          Int           @map("total_minor")
+  amountPaidMinor     Int           @default(0) @map("amount_paid_minor")
+  discountMinor       Int           @default(0) @map("discount_minor")
+  amountDueMinor      Int           @default(0) @map("amount_due_minor")
+  dueAt               DateTime?     @map("due_at")
+  billingName         String?       @map("billing_name") @db.VarChar(160)
+  billingEmail        String?       @map("billing_email") @db.VarChar(255)
+  billingCountry      String?       @map("billing_country") @db.Char(2)
+  taxId               String?       @map("tax_id") @db.VarChar(80)
+  providerRef         String?       @map("provider_ref") @db.VarChar(160)
+  voidedAt            DateTime?     @map("voided_at")
+  voidReason          String?       @map("void_reason") @db.Text
+  updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at")
+  descriptionAr       String?       @map("description_ar") @db.Text
+  descriptionEn       String?       @map("description_en") @db.Text
+  periodStart         DateTime?     @map("period_start")
+  periodEnd           DateTime?     @map("period_end")
+  issuedAt            DateTime      @default(now()) @map("issued_at")
+  paidAt              DateTime?     @map("paid_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+
+  organization      Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  subscription      Subscription?            @relation(fields: [subscriptionId], references: [id])
+  activationRequest ManualActivationRequest? @relation(fields: [activationRequestId], references: [id])
+  paymentRecords    PaymentRecord[]
+  lines             InvoiceLine[]
+  creditNotes       CreditNote[]
+  dunningAttempts   DunningAttempt[]
+  receipts          PaymentReceipt[]
+
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+  @@index([status, dueAt])
+  @@map("invoices")
+}
+
+/// A recorded payment. transferReference and receiptSha256 are unique
+/// when present, so one transfer/receipt can never activate twice.
+model PaymentRecord {
+  id                  String              @id @default(uuid()) @db.Char(36)
+  orgId               String              @map("org_id") @db.Char(36)
+  invoiceId           String?             @map("invoice_id") @db.Char(36)
+  subscriptionId      String?             @map("subscription_id") @db.Char(36)
+  activationRequestId String?             @map("activation_request_id") @db.Char(36)
+  method              String              @default("BANK_TRANSFER") @db.VarChar(40)
+  amountMinor         Int                 @map("amount_minor")
+  currency            String              @default("USD") @db.Char(3)
+  status              PaymentRecordStatus @default(SUCCEEDED)
+  transferReference   String?             @unique @map("transfer_reference") @db.VarChar(120)
+  receiptSha256       String?             @unique @map("receipt_sha256") @db.Char(64)
+  recordedById        String?             @map("recorded_by_id") @db.Char(36)
+  provider            String?             @db.VarChar(60)
+  providerRef         String?             @map("provider_ref") @db.VarChar(160)
+  feeMinor            Int?                @map("fee_minor")
+  failureCode         String?             @map("failure_code") @db.VarChar(80)
+  failureMessage      String?             @map("failure_message") @db.Text
+  updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at")
+  receivedAt          DateTime            @default(now()) @map("received_at")
+  createdAt           DateTime            @default(now()) @map("created_at")
+
+  organization      Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice           Invoice?                 @relation(fields: [invoiceId], references: [id])
+  subscription      Subscription?            @relation(fields: [subscriptionId], references: [id])
+  activationRequest ManualActivationRequest? @relation(fields: [activationRequestId], references: [id])
+  refunds           PaymentRefund[]
+  disputes          PaymentDispute[]
+  receipts          PaymentReceipt[]
+
+  @@unique([provider, providerRef])
+  @@index([orgId, createdAt])
+  @@map("payment_records")
+}
+
+/// Owner-configured platform settings (bank transfer details, tax,
+/// annual discount). Seeded EMPTY: no value is invented in code.
+model PlatformSetting {
+  id          String   @id @default(uuid()) @db.Char(36)
+  key         String   @unique @db.VarChar(80)
+  value       Json?
+  updatedById String?  @map("updated_by_id") @db.Char(36)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+// ---------- Platform remaining (usage, ops, impersonation, payments) ----------
+// Additive only. Attachment bytes for support/transfer live in private
+// object storage (R2/S3-compatible or local driver); scanStatus stays
+// NOT_SCANNED until a real malware engine is configured — never faked.
+
+enum AttachmentScanStatus {
+  NOT_SCANNED
+  PENDING
+  CLEAN
+  INFECTED
+  ERROR
+}
+
+model UsageEvent {
+  id             String   @id @default(uuid()) @db.Char(36)
+  orgId          String   @map("org_id") @db.Char(36)
+  metricKey      String   @map("metric_key") @db.VarChar(60)
+  quantity       BigInt
+  unit           String   @default("count") @db.VarChar(20)
+  sourceType     String   @default("API") @map("source_type") @db.VarChar(40)
+  sourceId       String?  @map("source_id") @db.VarChar(120)
+  actorUserId    String?  @map("actor_user_id") @db.Char(36)
+  metadata       Json?
+  idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(160)
+  occurredAt     DateTime @default(now()) @map("occurred_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, metricKey, occurredAt])
+  @@index([metricKey, occurredAt])
+  @@map("usage_events")
+}
+
+model UsageDaily {
+  id         String   @id @default(uuid()) @db.Char(36)
+  orgId      String   @map("org_id") @db.Char(36)
+  date       DateTime @db.Date
+  metricKey  String   @map("metric_key") @db.VarChar(60)
+  quantity   BigInt   @default(0)
+  peakValue  BigInt?  @map("peak_value")
+  eventCount Int      @default(0) @map("event_count")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, date, metricKey])
+  @@index([date, metricKey])
+  @@map("usage_daily")
+}
+
+model UsageAlert {
+  id               String    @id @default(uuid()) @db.Char(36)
+  orgId            String    @map("org_id") @db.Char(36)
+  metricKey        String    @map("metric_key") @db.VarChar(60)
+  thresholdPercent Int       @map("threshold_percent")
+  periodKey        String    @map("period_key") @db.VarChar(20)
+  usedValue        BigInt    @map("used_value")
+  limitValue       BigInt    @map("limit_value")
+  notifiedOwnerAt  DateTime? @map("notified_owner_at")
+  notifiedStaffAt  DateTime? @map("notified_staff_at")
+  resolvedAt       DateTime? @map("resolved_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, metricKey, thresholdPercent, periodKey])
+  @@index([orgId, createdAt])
+  @@index([thresholdPercent, createdAt])
+  @@map("usage_alerts")
+}
+
+enum AbuseSignalStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+  ACTIONED
+}
+
+model AbuseSignal {
+  id           String            @id @default(uuid()) @db.Char(36)
+  orgId        String            @map("org_id") @db.Char(36)
+  type         String            @db.VarChar(60)
+  severity     String            @default("MEDIUM") @db.VarChar(20)
+  periodKey    String            @map("period_key") @db.VarChar(20)
+  details      Json?
+  status       AbuseSignalStatus @default(OPEN)
+  reviewedById String?           @map("reviewed_by_id") @db.Char(36)
+  reviewedAt   DateTime?         @map("reviewed_at")
+  reviewNote   String?           @map("review_note") @db.Text
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, type, periodKey])
+  @@index([status, createdAt])
+  @@index([orgId, createdAt])
+  @@map("abuse_signals")
+}
+
+enum ImpersonationStatus {
+  PENDING_APPROVAL
+  APPROVED
+  ACTIVE
+  ENDED
+  REVOKED
+  REJECTED
+  EXPIRED
+}
+
+enum ImpersonationMode {
+  READ_ONLY
+  WRITE
+}
+
+/// Safe impersonation: no silent access. A staff member requests with a
+/// mandatory reason; a DIFFERENT owner/admin (or the org owner) approves;
+/// only then can the requester start a short timeboxed session whose JWT
+/// carries an `imp` claim the auth guard re-validates against this row on
+/// every request. Ending/revoking revokes the backing Session row too.
+model ImpersonationSession {
+  id             String              @id @default(uuid()) @db.Char(36)
+  orgId          String              @map("org_id") @db.Char(36)
+  targetUserId   String              @map("target_user_id") @db.Char(36)
+  staffId        String              @map("staff_id") @db.Char(36)
+  staffUserId    String              @map("staff_user_id") @db.Char(36)
+  ticketId       String?             @map("ticket_id") @db.Char(36)
+  reason         String              @db.Text
+  mode           ImpersonationMode   @default(READ_ONLY)
+  status         ImpersonationStatus @default(PENDING_APPROVAL)
+  durationMinutes Int                @default(30) @map("duration_minutes")
+  approvedById   String?             @map("approved_by_id") @db.Char(36)
+  approvalKind   String?             @map("approval_kind") @db.VarChar(20)
+  approvedAt     DateTime?           @map("approved_at")
+  approvalExpiresAt DateTime?        @map("approval_expires_at")
+  startedAt      DateTime?           @map("started_at")
+  expiresAt      DateTime?           @map("expires_at")
+  endedAt        DateTime?           @map("ended_at")
+  endReason      String?             @map("end_reason") @db.Text
+  ipAddress      String?             @map("ip_address") @db.VarChar(64)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  staff        PlatformStaff @relation("ImpersonationStaff", fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([orgId, createdAt])
+  @@index([staffUserId, status])
+  @@map("impersonation_sessions")
+}
+
+model FeatureFlag {
+  id             String   @id @default(uuid()) @db.Char(36)
+  key            String   @unique @db.VarChar(80)
+  descriptionAr  String?  @map("description_ar") @db.Text
+  descriptionEn  String?  @map("description_en") @db.Text
+  enabled        Boolean  @default(false)
+  rolloutPercent Int      @default(0) @map("rollout_percent")
+  targetPlanCodes Json?   @map("target_plan_codes")
+  targetOrgIds   Json?    @map("target_org_ids")
+  updatedById    String?  @map("updated_by_id") @db.Char(36)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}
+
+model Announcement {
+  id         String   @id @default(uuid()) @db.Char(36)
+  titleAr    String   @map("title_ar") @db.VarChar(200)
+  titleEn    String   @map("title_en") @db.VarChar(200)
+  bodyAr     String   @map("body_ar") @db.Text
+  bodyEn     String   @map("body_en") @db.Text
+  severity   String   @default("INFO") @db.VarChar(20)
+  audience   String   @default("ALL") @db.VarChar(20)
+  targetIds  Json?    @map("target_ids")
+  startsAt   DateTime @default(now()) @map("starts_at")
+  endsAt     DateTime? @map("ends_at")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdById String  @map("created_by_id") @db.Char(36)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("announcements")
+}
+
+model PlatformJobRun {
+  id          String    @id @default(uuid()) @db.Char(36)
+  kind        String    @db.VarChar(60)
+  status      String    @default("REQUESTED") @db.VarChar(20)
+  orgId       String?   @map("org_id") @db.Char(36)
+  requestedById String? @map("requested_by_id") @db.Char(36)
+  detail      Json?
+  error       String?   @db.Text
+  startedAt   DateTime? @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([kind, createdAt])
+  @@index([status, createdAt])
+  @@map("platform_job_runs")
+}
+
+model InvoiceLine {
+  id              String    @id @default(uuid()) @db.Char(36)
+  invoiceId       String    @map("invoice_id") @db.Char(36)
+  descriptionAr   String    @map("description_ar") @db.Text
+  descriptionEn   String    @map("description_en") @db.Text
+  quantity        Int       @default(1)
+  unitAmountMinor Int       @map("unit_amount_minor")
+  amountMinor     Int       @map("amount_minor")
+  taxRateBp       Int       @default(0) @map("tax_rate_bp")
+  periodStart     DateTime? @map("period_start")
+  periodEnd       DateTime? @map("period_end")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+enum CreditNoteStatus {
+  ISSUED
+  APPLIED
+  VOID
+}
+
+model CreditNote {
+  id                 String           @id @default(uuid()) @db.Char(36)
+  number             Int              @unique @default(autoincrement())
+  orgId              String           @map("org_id") @db.Char(36)
+  invoiceId          String?          @map("invoice_id") @db.Char(36)
+  appliedToInvoiceId String?          @map("applied_to_invoice_id") @db.Char(36)
+  amountMinor        Int              @map("amount_minor")
+  currency           String           @default("USD") @db.Char(3)
+  reason             String           @db.Text
+  status             CreditNoteStatus @default(ISSUED)
+  issuedById         String           @map("issued_by_id") @db.Char(36)
+  appliedAt          DateTime?        @map("applied_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+
+  @@index([orgId, status, createdAt])
+  @@map("credit_notes")
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model PaymentRefund {
+  id            String       @id @default(uuid()) @db.Char(36)
+  orgId         String       @map("org_id") @db.Char(36)
+  paymentId     String       @map("payment_id") @db.Char(36)
+  invoiceId     String?      @map("invoice_id") @db.Char(36)
+  amountMinor   Int          @map("amount_minor")
+  currency      String       @default("USD") @db.Char(3)
+  reason        String       @db.Text
+  status        RefundStatus @default(PENDING)
+  provider      String?      @db.VarChar(60)
+  providerRef   String?      @map("provider_ref") @db.VarChar(160)
+  requestedById String       @map("requested_by_id") @db.Char(36)
+  approvedById  String?      @map("approved_by_id") @db.Char(36)
+  failureMessage String?     @map("failure_message") @db.Text
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment      PaymentRecord @relation(fields: [paymentId], references: [id])
+
+  @@unique([provider, providerRef])
+  @@index([orgId, createdAt])
+  @@index([paymentId])
+  @@map("payment_refunds")
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  WON
+  LOST
+  CLOSED
+}
+
+model PaymentDispute {
+  id            String        @id @default(uuid()) @db.Char(36)
+  orgId         String        @map("org_id") @db.Char(36)
+  paymentId     String?       @map("payment_id") @db.Char(36)
+  provider      String        @db.VarChar(60)
+  providerRef   String        @map("provider_ref") @db.VarChar(160)
+  amountMinor   Int           @map("amount_minor")
+  currency      String        @default("USD") @db.Char(3)
+  reason        String?       @db.VarChar(160)
+  status        DisputeStatus @default(OPEN)
+  evidenceDueAt DateTime?     @map("evidence_due_at")
+  resolvedAt    DateTime?     @map("resolved_at")
+  details       Json?
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  organization Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment      PaymentRecord? @relation(fields: [paymentId], references: [id])
+
+  @@unique([provider, providerRef])
+  @@index([status, evidenceDueAt])
+  @@index([orgId, createdAt])
+  @@map("payment_disputes")
+}
+
+model BillingWebhookEvent {
+  id             String    @id @default(uuid()) @db.Char(36)
+  provider       String    @db.VarChar(60)
+  eventId        String    @map("event_id") @db.VarChar(160)
+  type           String    @db.VarChar(120)
+  payload        Json
+  signatureValid Boolean   @default(false) @map("signature_valid")
+  processedAt    DateTime? @map("processed_at")
+  processingError String?  @map("processing_error") @db.Text
+  receivedAt     DateTime  @default(now()) @map("received_at")
+
+  @@unique([provider, eventId])
+  @@index([type, receivedAt])
+  @@map("billing_webhook_events")
+}
+
+model DunningAttempt {
+  id             String    @id @default(uuid()) @db.Char(36)
+  subscriptionId String    @map("subscription_id") @db.Char(36)
+  invoiceId      String?   @map("invoice_id") @db.Char(36)
+  attemptNumber  Int       @map("attempt_number")
+  channel        String    @default("EMAIL") @db.VarChar(20)
+  scheduledAt    DateTime  @map("scheduled_at")
+  executedAt     DateTime? @map("executed_at")
+  result         String?   @db.VarChar(40)
+  nextAttemptAt  DateTime? @map("next_attempt_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+
+  @@unique([subscriptionId, attemptNumber, scheduledAt])
+  @@index([scheduledAt, executedAt])
+  @@map("dunning_attempts")
+}
+
+model PaymentReceipt {
+  id         String   @id @default(uuid()) @db.Char(36)
+  number     Int      @unique @default(autoincrement())
+  orgId      String   @map("org_id") @db.Char(36)
+  paymentId  String   @map("payment_id") @db.Char(36)
+  invoiceId  String?  @map("invoice_id") @db.Char(36)
+  amountMinor Int     @map("amount_minor")
+  currency   String   @default("USD") @db.Char(3)
+  issuedAt   DateTime @default(now()) @map("issued_at")
+
+  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment      PaymentRecord @relation(fields: [paymentId], references: [id])
+  invoice      Invoice?      @relation(fields: [invoiceId], references: [id])
+
+  @@unique([paymentId])
+  @@index([orgId, issuedAt])
+  @@map("payment_receipts")
+}
+
+/// Owner/accountant-configured tax rates. Starts EMPTY; no rate is
+/// invented in code (plan §8.5).
+model TaxRate {
+  id            String   @id @default(uuid()) @db.Char(36)
+  countryCode   String   @map("country_code") @db.Char(2)
+  region        String?  @db.VarChar(60)
+  nameAr        String   @map("name_ar") @db.VarChar(120)
+  nameEn        String   @map("name_en") @db.VarChar(120)
+  rateBp        Int      @map("rate_bp")
+  inclusive     Boolean  @default(false)
+  isActive      Boolean  @default(true) @map("is_active")
+  effectiveFrom DateTime @default(now()) @map("effective_from")
+  updatedById   String?  @map("updated_by_id") @db.Char(36)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([countryCode, isActive, effectiveFrom])
+  @@map("tax_rates")
 }

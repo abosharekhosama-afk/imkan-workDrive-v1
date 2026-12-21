@@ -20,6 +20,10 @@ export class CustomerSupportController {
   @Post('tickets/:id/close') close(@Req() req: any, @Param('id') id: string) { return this.service.customerCloseReopen(req.user, id, 'close'); }
   @Post('tickets/:id/reopen') reopen(@Req() req: any, @Param('id') id: string) { return this.service.customerCloseReopen(req.user, id, 'reopen'); }
   @Post('tickets/:id/rating') rating(@Req() req: any, @Param('id') id: string, @Body() body: any) { return this.service.customerRating(req.user, id, body ?? {}); }
+  @Get('tickets/:id/attachments/:attachmentId/signed-url')
+  signedUrl(@Req() req: any, @Param('id') id: string, @Param('attachmentId') attachmentId: string) {
+    return this.service.signedAttachmentUrl(req.user, id, attachmentId, false);
+  }
   @Get('tickets/:id/attachments/:attachmentId/download')
   async download(@Req() req: any, @Param('id') id: string, @Param('attachmentId') attachmentId: string, @Res() res: Response) {
     const f = await this.service.downloadAttachment(req.user, id, attachmentId, false);
@@ -40,6 +44,10 @@ export class PlatformSupportController {
   @Post('tickets/:id/replies') @PlatformAccessRequired('support:write') reply(@Req() req: PlatformRequest, @Param('id') id: string, @Body() body: any) { return this.service.platformReply(actor(req), id, body ?? {}, false); }
   @Post('tickets/:id/notes') @PlatformAccessRequired('support:write') note(@Req() req: PlatformRequest, @Param('id') id: string, @Body() body: any) { return this.service.platformReply(actor(req), id, body ?? {}, true); }
   @Post('tickets/:id/escalate') @PlatformAccessRequired('support:write') escalate(@Req() req: PlatformRequest, @Param('id') id: string, @Body() body: any) { return this.service.updatePlatformTicket(actor(req), id, { escalation: body?.escalation, escalationReason: body?.reason }); }
+  @Get('tickets/:id/attachments/:attachmentId/signed-url') @PlatformAccessRequired('support:read')
+  signedUrl(@Param('id') id: string, @Param('attachmentId') attachmentId: string) {
+    return this.service.signedAttachmentUrl(null, id, attachmentId, true);
+  }
   @Get('tickets/:id/attachments/:attachmentId/download') @PlatformAccessRequired('support:read')
   async download(@Param('id') id: string, @Param('attachmentId') attachmentId: string, @Res() res: Response) {
     const f = await this.service.downloadAttachment(null, id, attachmentId, true);

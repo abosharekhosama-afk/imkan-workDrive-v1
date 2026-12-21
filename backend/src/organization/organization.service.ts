@@ -5,10 +5,12 @@ import type { AccessTokenPayload } from '../auth/jwt.types';
 import { organizationInviteEmail } from '../mail/email-templates';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { BillingService } from '../platform/billing.service';
+import { Optional } from '@nestjs/common';
 
 @Injectable()
 export class OrganizationService {
-  constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, @Optional() private readonly billing?: BillingService) {}
 
   private assertSuperAdmin(user: AccessTokenPayload) {
     if (user.role !== OrgRole.SUPER_ADMIN && user.role !== OrgRole.ADMIN) throw new ForbiddenException('Organization admin access required');
@@ -519,6 +521,9 @@ export class OrganizationService {
 
   async invite(user: AccessTokenPayload, email: string, role: OrgRole) {
     this.assertSuperAdmin(user);
+    // Phase 2 seat enforcement (guests are seat-free; pending
+    // invitations already reserve a seat).
+    if (this.billing) await this.billing.assertCanAddSeat(user.org_id);
     if (user.role === OrgRole.ADMIN && role === OrgRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only Super Admin can invite a Super Admin');
     }

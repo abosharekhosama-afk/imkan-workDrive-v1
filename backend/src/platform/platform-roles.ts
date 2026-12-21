@@ -23,7 +23,18 @@ export type PlatformAccess =
   | 'audit'
   | 'support:read'
   | 'support:write'
-  | 'support:accounts';
+  | 'support:accounts'
+  | 'billing:read'
+  | 'billing:write'
+  | 'billing:settings'
+  | 'usage:read'
+  | 'usage:write'
+  | 'ops:read'
+  | 'ops:write'
+  | 'impersonation:request'
+  | 'impersonation:approve'
+  | 'security:self'
+  | 'security:manage';
 
 const MATRIX: Record<PlatformAccess, readonly PlatformRoleName[]> = {
   // Dashboard, organizations, staff list: every active staff role.
@@ -41,6 +52,29 @@ const MATRIX: Record<PlatformAccess, readonly PlatformRoleName[]> = {
   'support:write': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING', 'SUPPORT'],
   // Creating/inviting/disabling SUPPORT accounts: owner or platform admin.
   'support:accounts': ['PLATFORM_OWNER', 'PLATFORM_ADMIN'],
+  // Billing (Phase 2): plans/subscriptions/activations/limits are
+  // owner/admin/billing only. SUPPORT and READ_ONLY are restricted:
+  // support never sees billing, read-only sees dashboards only.
+  'billing:read': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING'],
+  'billing:write': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING'],
+  // Bank/tax collection settings: owner only (plan §3.2).
+  'billing:settings': ['PLATFORM_OWNER'],
+  // Usage metering/alerts/abuse (§11): owner/admin/billing operate,
+  // read-only views; support never sees commercial usage.
+  'usage:read': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING', 'READ_ONLY'],
+  'usage:write': ['PLATFORM_OWNER', 'PLATFORM_ADMIN'],
+  // Platform operations (§14): flags/announcements/health/maintenance.
+  // Everyone reads health; only owner/admin change operations state.
+  'ops:read': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING', 'SUPPORT', 'READ_ONLY'],
+  'ops:write': ['PLATFORM_OWNER', 'PLATFORM_ADMIN'],
+  // Safe impersonation (§13.3): support/admin/owner may request; only
+  // owner/admin approve, and never their own request (service-enforced).
+  'impersonation:request': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'SUPPORT'],
+  'impersonation:approve': ['PLATFORM_OWNER', 'PLATFORM_ADMIN'],
+  // Own MFA/IP allowlist: every staff member manages their own.
+  'security:self': ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING', 'SUPPORT', 'READ_ONLY'],
+  // Resetting another staff member's MFA / allowlist: owner/admin.
+  'security:manage': ['PLATFORM_OWNER', 'PLATFORM_ADMIN'],
 };
 
 export function isPlatformRole(value: unknown): value is PlatformRoleName {

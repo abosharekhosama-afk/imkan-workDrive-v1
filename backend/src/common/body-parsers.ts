@@ -31,6 +31,16 @@ export function registerBodyParsers(
     env.OFFICE_JSON_BODY_LIMIT || DEFAULT_OFFICE_JSON_BODY_LIMIT;
 
   http.use('/office', express.json({ limit: officeJsonLimit }));
+  // Payment webhooks need the exact raw bytes for HMAC verification.
+  http.use(
+    '/billing/webhooks',
+    express.json({
+      limit: jsonLimit,
+      verify: (req: any, _res: any, buf: Buffer) => {
+        req.rawBody = Buffer.from(buf);
+      },
+    }),
+  );
   http.use(express.json({ limit: jsonLimit }));
   http.use(express.urlencoded({ limit: jsonLimit, extended: true }));
 }

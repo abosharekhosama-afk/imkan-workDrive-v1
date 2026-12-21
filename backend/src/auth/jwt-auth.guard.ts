@@ -17,6 +17,8 @@ import { Optional } from '@nestjs/common';
 import { IntegrationKeysService } from '../integration-keys/integration-keys.service';
 import { INTEGRATION_KEY_ACCESS, IntegrationKeyAccessRule } from '../integration-keys/integration-key-access.decorator';
 import { isIntegrationKeyToken } from '../integration-keys/integration-key.crypto';
+import { ForbiddenException } from '@nestjs/common';
+import { impersonationAllows } from '../platform/platform-ops-logic';
 
 export type AuthenticatedRequest = Request & {
   user?: AccessTokenPayload;
@@ -225,6 +227,37 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Token is missing tenant claims');
       }
       
+      // Impersonation tokens (§13.3): re-validate the imp claim against
+      // its DB row on EVERY request — approval, timebox, mode and
+      // revocation are enforced here, never trusted from the JWT alone.
+      if (payload.imp) {
+        const db = this.prisma as any;
+        const row = db.impersonationSession
+          ? await db.impersonationSession.findUnique({ where: { id: payload.imp.sid } }).catch(() => null)
+          : null;
+        if (
+          !row ||
+          row.status !== 'ACTIVE' ||
+          row.staffUserId !== payload.imp.staffUserId ||
+          row.orgId !== payload.org_id ||
+          row.targetUserId !== payload.sub ||
+          !row.expiresAt ||
+          new Date(row.expiresAt) <= new Date()
+        ) {
+          throw new UnauthorizedException('Impersonation session is no longer active');
+        }
+        const path = (request.url ?? '').split('?')[0];
+        if (!impersonationAllows(row.mode, request.method, path)) {
+          throw new ForbiddenException({
+            code: 'IMPERSONATION_FORBIDDEN',
+            message:
+              row.mode === 'WRITE'
+                ? 'This action is forbidden during a support session'
+                : 'Support session is read-only',
+          });
+        }
+      }
+
       const entry = await this.loadSessionMembership(token, payload);
       const { sessionId, membership } = entry;
 
@@ -249,7 +282,7 @@ export class JwtAuthGuard implements CanActivate {
       }
       return true;
     } catch (error) {
-      if (error instanceof UnauthorizedException) {
+      if (error instanceof UnauthorizedException || error instanceof ForbiddenException) {
         throw error;
       }
       throw new UnauthorizedException('Invalid token');
