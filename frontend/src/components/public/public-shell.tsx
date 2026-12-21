@@ -301,27 +301,6 @@ export function ClosingCta() {
   const lang = useLang();
   const t = UI[lang];
   const ar = lang === "ar";
-  const [typed, setTyped] = useState("");
-  const prompts = ar
-    ? ["شارك مجلد المشروع مع العميل…", "وافق على المستند قبل الجمعة…", "اجمع ملفات المتقدمين في مجموعة…"]
-    : ["Share the project folder with the client…", "Approve the document before Friday…", "Collect applicant files into one place…"];
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let pi = 0, ci = 0, deleting = false, timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      const full = prompts[pi];
-      ci += deleting ? -1 : 1;
-      setTyped(full.slice(0, ci));
-      let delay = deleting ? 24 : 52;
-      if (!deleting && ci === full.length) { delay = 1900; deleting = true; }
-      else if (deleting && ci === 0) { deleting = false; pi = (pi + 1) % prompts.length; delay = 350; }
-      timer = setTimeout(tick, delay);
-    };
-    timer = setTimeout(tick, 600);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang]);
 
   return (
     <section className="pub-wrap" style={{ paddingBottom: 104 }}>
@@ -329,10 +308,10 @@ export function ClosingCta() {
         <h2 className="pub-h2">{t.closingTitle}</h2>
         <p className="pub-sub" style={{ margin: "16px auto 0", maxWidth: 520 }}>{t.closingSub}</p>
         <form className="pub-prompt" action="/auth/signup" method="get">
-          <label className="sr-only" htmlFor="pub-cta-email">{ar ? "البريد الإلكتروني" : "Email address"}</label>
+          <label htmlFor="pub-cta-email" style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)", whiteSpace: "nowrap" }}>{ar ? "البريد الإلكتروني" : "Email"}</label>
           <input
             id="pub-cta-email" name="email" type="email" required autoComplete="email"
-            placeholder={typed || (ar ? "أدخل بريدك الإلكتروني" : "Enter your email address")}
+            placeholder={ar ? "name@example.com — أدخل بريدك الإلكتروني" : "name@example.com"}
           />
           <button type="submit" className="pub-send" aria-label={t.create}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: ar ? "scaleX(-1)" : undefined }}>
