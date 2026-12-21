@@ -19,16 +19,19 @@ function fakeRes() {
       res.body = Buffer.concat([res.body ?? Buffer.alloc(0), chunk]);
       return true;
     },
-    end(chunk?: Buffer) {
+    end(chunk?: Buffer, callback?: () => void) {
       if (chunk) res.write(chunk);
+      callback?.();
     },
   };
   return res;
 }
 
-function run(req: any, res: any, body: string) {
+async function run(req: any, res: any, body: string) {
   compressionMiddleware(req, res, () => undefined);
-  res.end(Buffer.from(body));
+  // gzip is async (threadpool): completion is signalled via the end
+  // callback, exactly as Node's ServerResponse contract provides.
+  await new Promise<void>((resolve) => res.end(Buffer.from(body), resolve));
 }
 
 describe('compressionMiddleware', () => {
@@ -39,37 +42,37 @@ describe('compressionMiddleware', () => {
     })),
   });
 
-  it('gzips large JSON when the client accepts gzip', () => {
+  it('gzips large JSON when the client accepts gzip', async () => {
     const res = fakeRes();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    run({ method: 'GET', headers: { 'accept-encoding': 'gzip, deflate' } }, res, bigJson);
+    await run({ method: 'GET', headers: { 'accept-encoding': 'gzip, deflate' } }, res, bigJson);
     expect(res.getHeader('content-encoding')).toBe('gzip');
     expect(gunzipSync(res.body).toString()).toBe(bigJson);
     expect(res.body.length).toBeLessThan(bigJson.length / 5);
     expect(res.getHeader('vary')).toContain('Accept-Encoding');
   });
 
-  it('passes through without Accept-Encoding: gzip', () => {
+  it('passes through without Accept-Encoding: gzip', async () => {
     const res = fakeRes();
     res.setHeader('Content-Type', 'application/json');
-    run({ method: 'GET', headers: {} }, res, bigJson);
+    await run({ method: 'GET', headers: {} }, res, bigJson);
     expect(res.getHeader('content-encoding')).toBeUndefined();
     expect(res.body.toString()).toBe(bigJson);
   });
 
-  it('never compresses downloads (Content-Disposition)', () => {
+  it('never compresses downloads (Content-Disposition)', async () => {
     const res = fakeRes();
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', 'attachment; filename="x.json"');
-    run({ method: 'GET', headers: { 'accept-encoding': 'gzip' } }, res, bigJson);
+    await run({ method: 'GET', headers: { 'accept-encoding': 'gzip' } }, res, bigJson);
     expect(res.getHeader('content-encoding')).toBeUndefined();
     expect(res.body.toString()).toBe(bigJson);
   });
 
-  it('leaves small bodies alone', () => {
+  it('leaves small bodies alone', async () => {
     const res = fakeRes();
     res.setHeader('Content-Type', 'application/json');
-    run({ method: 'GET', headers: { 'accept-encoding': 'gzip' } }, res, '{"ok":true}');
+    await run({ method: 'GET', headers: { 'accept-encoding': 'gzip' } }, res, '{"ok":true}');
     expect(res.getHeader('content-encoding')).toBeUndefined();
     expect(res.body.toString()).toBe('{"ok":true}');
   });

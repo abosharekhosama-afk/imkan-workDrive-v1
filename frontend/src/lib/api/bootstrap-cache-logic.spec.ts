@@ -66,3 +66,107 @@ test("invalidation during an in-flight load wins over the stale response", async
   assert.equal(refetched.loads, 2);
   assert.equal(cache.peek()?.loads, 2);
 });
+
+function fakeStorage() {
+  const map = new Map<string, string>();
+  return {
+    map,
+    get length() { return map.size; },
+    key: (index: number) => [...map.keys()][index] ?? null,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value); },
+    removeItem: (key: string) => { map.delete(key); },
+  };
+}
+
+test("persisted bootstrap: fresh entry survives reload without a load", async () => {
+  const storage = fakeStorage();
+  let now = 1_000_000;
+  let loads = 0;
+  const make = () => createTenantBootstrapCache({
+    ttlMs: 60_000,
+    tenantKey: () => "user-1:org-1",
+    storage,
+    now: () => now,
+    load: async () => { loads += 1; return { loads }; },
+  });
+
+  assert.equal((await make().get()).loads, 1);
+  assert.equal(storage.map.size, 1);
+
+  // "Reload": a new cache instance over the same sessionStorage serves the
+  // persisted payload within the 60s TTL — no network load.
+  now += 30_000;
+  const reloaded = make();
+  assert.equal(reloaded.peek()?.loads, 1);
+  assert.equal((await reloaded.get()).loads, 1);
+  assert.equal(loads, 1);
+});
+
+test("persisted bootstrap: stale entry is served while revalidating (SWR)", async () => {
+  const storage = fakeStorage();
+  let now = 1_000_000;
+  let loads = 0;
+  const cache = createTenantBootstrapCache({
+    ttlMs: 60_000,
+    tenantKey: () => "user-1:org-1",
+    storage,
+    now: () => now,
+    load: async () => { loads += 1; return { loads }; },
+  });
+
+  await cache.get();
+  now += 61_000; // past TTL, inside the SWR window
+  const stale = await cache.get();
+  assert.equal(stale.loads, 1); // served immediately…
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(loads, 2); // …while the background revalidation ran
+  assert.equal(cache.peek()?.loads, 2);
+  assert.equal((await cache.get()).loads, 2);
+});
+
+test("persisted bootstrap: entry older than the SWR window is not served", async () => {
+  const storage = fakeStorage();
+  let now = 1_000_000;
+  let loads = 0;
+  const make = () => createTenantBootstrapCache({
+    ttlMs: 60_000,
+    maxStaleMs: 300_000,
+    tenantKey: () => "user-1:org-1",
+    storage,
+    now: () => now,
+    load: async () => { loads += 1; return { loads }; },
+  });
+
+  await make().get();
+  now += 60_000 + 300_000 + 1;
+  const reloaded = make();
+  assert.equal(reloaded.peek(), null);
+  assert.equal((await reloaded.get()).loads, 2);
+});
+
+test("invalidation clears the persisted bootstrap for every tenant", async () => {
+  const storage = fakeStorage();
+  let key: string | null = "user-1:org-1";
+  const cache = createTenantBootstrapCache({
+    ttlMs: 60_000,
+    tenantKey: () => key,
+    storage,
+    load: async () => ({ user: key }),
+  });
+
+  await cache.get();
+  assert.equal(storage.map.size, 1);
+
+  // Another tenant never reads the first tenant's persisted payload, and
+  // storing theirs prunes the previous tenant's entry.
+  key = "user-2:org-1";
+  assert.equal(cache.peek(), null);
+  await cache.get();
+  assert.equal(storage.map.size, 1);
+  assert.match([...storage.map.keys()][0]!, /user-2/);
+
+  cache.invalidate();
+  assert.equal(storage.map.size, 0);
+  assert.equal(cache.peek(), null);
+});

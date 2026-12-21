@@ -11,12 +11,21 @@ export type ListingPagination = {
   nextCursor: string | null;
   /** Search listings page by offset instead of cursor. */
   nextOffset: number | null;
+  /** Total items across all pages, when the API reports one (search). */
+  total?: number | null;
+  /**
+   * The API said more items exist but gave no way to page to them
+   * (has_more without a cursor). The list is NOT complete — the UI must
+   * not claim "all shown"; it offers a reload instead.
+   */
+  incomplete?: boolean;
 };
 
 export const EMPTY_PAGINATION: ListingPagination = {
   hasMore: false,
   nextCursor: null,
   nextOffset: null,
+  total: null,
 };
 
 type PageLike = {
@@ -29,8 +38,15 @@ type PageLike = {
 /** Normalise a folder-listing page response into pagination state. */
 export function paginationFromListingPage(page: PageLike): ListingPagination {
   const cursor = page.next_cursor ?? page.nextCursor ?? null;
-  const hasMore = Boolean(page.has_more ?? page.hasMore) && Boolean(cursor);
-  return { hasMore, nextCursor: hasMore ? cursor : null, nextOffset: null };
+  const reportedMore = Boolean(page.has_more ?? page.hasMore);
+  const hasMore = reportedMore && Boolean(cursor);
+  return {
+    hasMore,
+    nextCursor: hasMore ? cursor : null,
+    nextOffset: null,
+    total: null,
+    incomplete: reportedMore && !cursor,
+  };
 }
 
 /** Normalise a search page (offset-based) into pagination state. */
@@ -51,10 +67,47 @@ export function paginationFromSearchPage(input: {
       ? input.offset + input.returnedFiles < input.totalFiles
       : input.returnedFiles >= input.limit;
   const hasMore = moreFolders || moreFiles;
+  const total =
+    typeof input.totalFolders === "number" && typeof input.totalFiles === "number"
+      ? input.totalFolders + input.totalFiles
+      : null;
   return {
     hasMore,
     nextCursor: null,
     nextOffset: hasMore ? input.offset + input.limit : null,
+    total,
+  };
+}
+
+export type PaginationEndState =
+  | { kind: "more"; loaded: number; total: number | null }
+  | { kind: "all-shown"; loaded: number; total: number }
+  | { kind: "incomplete"; loaded: number; total: number | null }
+  | { kind: "empty"; loaded: 0; total: number | null };
+
+/**
+ * Footer state for a paginated listing: keep offering "+15" while has_more,
+ * say "all shown" (with the total when known) only once truly exhausted,
+ * and never claim completeness when the API stranded the remaining pages.
+ */
+export function paginationEndState(input: {
+  pagination: ListingPagination;
+  loadedCount: number;
+}): PaginationEndState {
+  const { pagination, loadedCount } = input;
+  if (pagination.hasMore) {
+    return { kind: "more", loaded: loadedCount, total: pagination.total ?? null };
+  }
+  if (pagination.incomplete) {
+    return { kind: "incomplete", loaded: loadedCount, total: pagination.total ?? null };
+  }
+  if (loadedCount === 0) {
+    return { kind: "empty", loaded: 0, total: pagination.total ?? null };
+  }
+  return {
+    kind: "all-shown",
+    loaded: loadedCount,
+    total: pagination.total ?? loadedCount,
   };
 }
 

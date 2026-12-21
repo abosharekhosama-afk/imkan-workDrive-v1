@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Sse } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, Sse } from '@nestjs/common';
+import type { Response } from 'express';
+import { contentDispositionAttachment } from '../common/content-disposition';
 import type { MessageEvent } from '@nestjs/common';
 import { map } from 'rxjs/operators';
 import type { Observable } from 'rxjs';
@@ -46,9 +48,27 @@ export class OfficeController {
     return this.office.createImported(user, result, body.folderId ?? null);
   }
 
+  /**
+   * Default: legacy base64 JSON ({ filename, mimeType, dataBase64 }),
+   * unchanged for existing clients. With ?download=1 the same export is
+   * streamed as binary with Content-Disposition — no ~33% base64
+   * inflation, no atob() copy in the browser, and the compression
+   * middleware passes downloads through untouched.
+   */
   @Post('files/:fileId/export')
-  async exportFile(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'txt' | 'odt' | 'ods' | 'odp' | 'pdf' }) {
-    return this.office.exportFile(user, fileId, body.format);
+  async exportFile(@CurrentUser() user: AccessTokenPayload, @Param('fileId') fileId: string, @Body() body: { format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'txt' | 'odt' | 'ods' | 'odp' | 'pdf' }, @Query('download') download: string | undefined, @Res() response: Response) {
+    if (download === '1' || download === 'true') {
+      const result = await this.office.exportFileDownload(user, fileId, body.format);
+      response.setHeader('Content-Type', result.mimeType);
+      response.setHeader('Content-Disposition', contentDispositionAttachment(result.filename));
+      response.setHeader('Content-Length', String(result.buffer.length));
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.status(200).send(result.buffer);
+      return;
+    }
+    // 201 matches what Nest returned for this POST before @Res() was added.
+    response.status(201).json(await this.office.exportFile(user, fileId, body.format));
   }
 
   @Post('files/:fileId/approval')

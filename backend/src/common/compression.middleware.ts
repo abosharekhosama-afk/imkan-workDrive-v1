@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { gzipSync } from 'node:zlib';
+import { gzip } from 'node:zlib';
 
 /**
  * Zero-dependency gzip for API JSON/text responses.
@@ -21,6 +21,11 @@ import { gzipSync } from 'node:zlib';
  *   bytes); API responses are `Cache-Control: no-store` anyway.
  * If a front proxy already gzips, it will not re-encode a response that
  * already carries Content-Encoding: gzip.
+ *
+ * Compression runs on zlib's threadpool (async `gzip`, never `gzipSync`):
+ * a multi-megabyte listing must not block the event loop — and every
+ * other request on this instance — while it compresses. On any zlib
+ * error the identity body is sent instead.
  */
 const COMPRESSIBLE =
   /^(application\/(json|xml|javascript)|text\/|image\/svg\+xml)/i;
@@ -109,23 +114,35 @@ export function compressionMiddleware(
     res.end = originalEnd;
 
     const body = Buffer.concat(chunks, total);
-    if (total >= MIN_BYTES && shouldCompress()) {
-      const compressed = gzipSync(body);
-      if (compressed.length < body.length) {
-        res.setHeader('Content-Encoding', 'gzip');
-        res.setHeader('Content-Length', String(compressed.length));
-        const vary = String(res.getHeader('vary') ?? '');
-        if (!/\baccept-encoding\b/i.test(vary)) {
-          res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
-        }
-        res.removeHeader('ETag');
-        return originalEnd(compressed, callback);
+    const sendRaw = () => {
+      if (body.length > 0 && !res.getHeader('content-length')) {
+        res.setHeader('Content-Length', String(body.length));
       }
+      return originalEnd(body.length > 0 ? body : undefined, callback);
+    };
+    if (total < MIN_BYTES || !shouldCompress()) {
+      return sendRaw();
     }
-    if (body.length > 0 && !res.getHeader('content-length')) {
-      res.setHeader('Content-Length', String(body.length));
-    }
-    return originalEnd(body.length > 0 ? body : undefined, callback);
+    gzip(body, (error, compressed) => {
+      // Client went away while compressing: nothing left to send to.
+      if ((res as { destroyed?: boolean }).destroyed || res.writableEnded) {
+        callback?.();
+        return;
+      }
+      if (error || !compressed || compressed.length >= body.length) {
+        sendRaw();
+        return;
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(compressed.length));
+      const vary = String(res.getHeader('vary') ?? '');
+      if (!/\baccept-encoding\b/i.test(vary)) {
+        res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+      }
+      res.removeHeader('ETag');
+      originalEnd(compressed, callback);
+    });
+    return res;
   }) as typeof res.end;
 
   next();

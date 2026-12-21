@@ -6,6 +6,7 @@ import { PreviewToolbar } from "../preview-toolbar";
 import { getPreviewMimeCategory, getLanguageFromMime, type PreviewMimeCategory } from "../../lib/api/preview";
 import { useBlobPreview } from "../../lib/preview-blob";
 import { useRangedStream } from "../../lib/use-ranged-stream";
+import { officeEditorHref } from "../../lib/office-editor-route";
 
 interface FilePreviewProps {
   fileId: string;
@@ -43,10 +44,11 @@ interface PreviewComponentProps {
   blobError: string | null;
   blobLoading: boolean;
   onBlobRetry: () => void;
+  officeHref?: string | null;
 }
 
-function UnsupportedPreview({ fileName, mimeType, previewUrl, onOpenInNewTab, onDownload, objectUrl, blobError, blobLoading, onBlobRetry }: PreviewComponentProps) {
-  const { label } = useLocale();
+function UnsupportedPreview({ fileName, mimeType, previewUrl, onOpenInNewTab, onDownload, objectUrl, blobError, blobLoading, onBlobRetry, officeHref }: PreviewComponentProps) {
+  const { label, locale } = useLocale();
   const typeLabelKey = ("preview.type." + getPreviewMimeCategory(mimeType)) as "preview.type.pdf" | "preview.type.image" | "preview.type.video" | "preview.type.audio" | "preview.type.text";
   
   if (blobLoading) {
@@ -75,7 +77,12 @@ function UnsupportedPreview({ fileName, mimeType, previewUrl, onOpenInNewTab, on
         {label(typeLabelKey) || mimeType}
       </p>
       <div className="flex gap-2">
-        <button className="imkan-button" onClick={() => window.open(objectUrl || previewUrl, "_blank")}>
+        {officeHref && (
+          <a className="imkan-button" href={officeHref}>
+            {locale === "ar" ? "فتح في Office" : "Open in Office"}
+          </a>
+        )}
+        <button className={officeHref ? "imkan-button-secondary" : "imkan-button"} onClick={() => window.open(objectUrl || previewUrl, "_blank")}>
           {label("preview.openInNewTab")}
         </button>
         {onDownload && (
@@ -128,7 +135,8 @@ export function FilePreview({
   rangeStream = false,
 }: FilePreviewProps) {
   const { label } = useLocale();
-  const category = getPreviewMimeCategory(mimeType);
+  const category = getPreviewMimeCategory(mimeType, fileName);
+  const officeHref = officeEditorHref({ fileId, fileName, mimeType });
   const isStreamableMedia = rangeStream && (category === "video" || category === "audio");
 
   const ranged = useRangedStream(isStreamableMedia ? previewUrl : undefined, mimeType);
@@ -158,7 +166,7 @@ export function FilePreview({
       case "text":
         return <TextPreview previewUrl={previewUrl} fileName={fileName} mimeType={mimeType} size={size} versionNumber={versionNumber} objectUrl={objectUrl} blobError={blobError} blobLoading={blobLoading} onBlobRetry={onBlobRetry} />;
       default:
-        return <UnsupportedPreview previewUrl={previewUrl} fileName={fileName} mimeType={mimeType} size={size} versionNumber={versionNumber} onOpenInNewTab={onOpenInNewTab} onDownload={onDownload} objectUrl={objectUrl} blobError={blobError} blobLoading={blobLoading} onBlobRetry={onBlobRetry} />;
+        return <UnsupportedPreview previewUrl={previewUrl} fileName={fileName} mimeType={mimeType} size={size} versionNumber={versionNumber} onOpenInNewTab={onOpenInNewTab} onDownload={onDownload} objectUrl={objectUrl} blobError={blobError} blobLoading={blobLoading} onBlobRetry={onBlobRetry} officeHref={officeHref} />;
     }
   };
 

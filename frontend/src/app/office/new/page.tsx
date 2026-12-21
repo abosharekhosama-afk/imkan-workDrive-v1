@@ -21,6 +21,7 @@ export default function NewOfficeDocumentPage() {
     };
     try {
       const result = await createOfficeDocument({ name: names[type], type });
+      if (!result?.fileId) throw new Error(ar ? "تعذر إنشاء المستند: لم يُرجع الخادم معرف الملف." : "Unable to create the document: the server did not return a file id.");
       const route = type === "WRITER" ? "writer" : type === "SHEET" ? "sheet" : "show";
       router.replace(`/office/${route}/${result.fileId}`);
     } catch (e) {
@@ -38,7 +39,7 @@ export default function NewOfficeDocumentPage() {
     <div className="mx-auto max-w-5xl">
       <button onClick={() => router.back()} className="mb-8 rounded-lg px-3 py-2 text-xs text-slate-500 hover:bg-white">← {ar ? "رجوع" : "Back"}</button>
       <div className="mb-8"><div className="text-2xl font-semibold">IMKAN Office</div><p className="mt-2 text-sm text-slate-500">{ar ? "اختر التطبيق الذي تريد إنشاء مستند جديد فيه." : "Choose the native IMKAN Office application for your new file."}</p></div>
-      {error && <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>}
+      {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{ar ? "تعذر إنشاء المستند. " : "Unable to create the document. "}{error}</div>}
       <div className="grid gap-5 md:grid-cols-3">
         {cards.map(card => <button key={card.type} disabled={!!busy} onClick={() => void create(card.type)} className="group rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md disabled:opacity-60">
           <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-[#232a31] text-lg font-bold text-white shadow-[inset_0_-3px_0_#2c66dd]">{card.icon}</div>

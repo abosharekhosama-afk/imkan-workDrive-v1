@@ -128,3 +128,131 @@ describe('JwtAuthGuard', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });
+
+describe('JwtAuthGuard session/membership cache', () => {
+  function makeGuard() {
+    const prisma = {
+      session: { findFirst: jest.fn(), update: jest.fn() },
+      organizationMembership: { findFirst: jest.fn() },
+    };
+    const config = {
+      get: (key: string) => (key === 'JWT_SECRET' ? SECRET : undefined),
+    } as ConfigService;
+    const reflector = {
+      getAllAndOverride: () => false,
+    } as unknown as Reflector;
+    return { guard: new JwtAuthGuard(config, reflector, prisma as never), prisma };
+  }
+
+  function tokenFor(sub: string, org: string, jti: string, expiresIn?: string) {
+    return jwt.sign(
+      { sub, org_id: org, email: 'a@example.com', role: 'MEMBER', jti },
+      SECRET,
+      expiresIn ? { expiresIn: expiresIn as never } : undefined,
+    );
+  }
+
+  function prime(prisma: ReturnType<typeof makeGuard>['prisma'], role = 'ADMIN') {
+    prisma.session.findFirst.mockResolvedValue({
+      id: 'session-1',
+      lastSeenAt: new Date(),
+    });
+    prisma.organizationMembership.findFirst.mockResolvedValue({
+      id: 'membership-1',
+      status: 'ACTIVE',
+      role,
+      isTemplateAdmin: false,
+    });
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('serves repeat requests from cache within the TTL (one DB lookup)', async () => {
+    const { guard, prisma } = makeGuard();
+    prime(prisma);
+    const token = tokenFor('user-1', 'org-a', 'session-1');
+    await expect(guard.canActivate(mockContext(`Bearer ${token}`))).resolves.toBe(true);
+    const ctx = mockContext(`Bearer ${token}`);
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(prisma.session.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.organizationMembership.findFirst).toHaveBeenCalledTimes(1);
+    // Role still comes from the membership, not the JWT claim.
+    const req = ctx.switchToHttp().getRequest<{ user?: AccessTokenPayload }>();
+    expect(req.user?.role).toBe('ADMIN');
+  });
+
+  it('re-reads the DB after the TTL so revocation/role change bites', async () => {
+    const { guard, prisma } = makeGuard();
+    prime(prisma);
+    const token = tokenFor('user-1', 'org-a', 'session-1');
+    await guard.canActivate(mockContext(`Bearer ${token}`));
+
+    const realNow = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(realNow + 6_000); // past 5s TTL
+    prisma.session.findFirst.mockResolvedValue(null); // revoked meanwhile
+    await expect(
+      guard.canActivate(mockContext(`Bearer ${token}`)),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.session.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidateSessionCache forces an immediate re-read', async () => {
+    const { guard, prisma } = makeGuard();
+    prime(prisma);
+    const token = tokenFor('user-1', 'org-a', 'session-1');
+    await guard.canActivate(mockContext(`Bearer ${token}`));
+    guard.invalidateSessionCache({ sub: 'user-1', orgId: 'org-a' });
+    prisma.session.findFirst.mockResolvedValue(null);
+    await expect(
+      guard.canActivate(mockContext(`Bearer ${token}`)),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('never answers for another tenant: different org_id re-queries', async () => {
+    const { guard, prisma } = makeGuard();
+    prime(prisma);
+    await guard.canActivate(
+      mockContext(`Bearer ${tokenFor('user-1', 'org-a', 'session-1')}`),
+    );
+    prisma.organizationMembership.findFirst.mockResolvedValue(null);
+    await expect(
+      guard.canActivate(
+        mockContext(`Bearer ${tokenFor('user-1', 'org-b', 'session-1')}`),
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.organizationMembership.findFirst).toHaveBeenCalledTimes(2);
+    expect(prisma.organizationMembership.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ organizationId: 'org-b' }),
+      }),
+    );
+  });
+
+  it('still verifies JWT expiry on every request, cache or not', async () => {
+    const { guard, prisma } = makeGuard();
+    prime(prisma);
+    const token = tokenFor('user-1', 'org-a', 'session-1', '1s');
+    await guard.canActivate(mockContext(`Bearer ${token}`));
+    const realNow = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(realNow + 2_000);
+    // jsonwebtoken reads Date.now too, so the token is now expired even
+    // though its cache entry (5s TTL) is still fresh.
+    await expect(
+      guard.canActivate(mockContext(`Bearer ${token}`)),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.session.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache failures', async () => {
+    const { guard, prisma } = makeGuard();
+    prisma.session.findFirst.mockResolvedValue(null);
+    prisma.organizationMembership.findFirst.mockResolvedValue(null);
+    const token = tokenFor('user-1', 'org-a', 'session-1');
+    await expect(
+      guard.canActivate(mockContext(`Bearer ${token}`)),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    prime(prisma);
+    await expect(guard.canActivate(mockContext(`Bearer ${token}`))).resolves.toBe(true);
+    expect(prisma.session.findFirst).toHaveBeenCalledTimes(2);
+  });
+});

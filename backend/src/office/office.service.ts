@@ -1336,7 +1336,13 @@ export class OfficeService implements OfficeEngine {
     };
   }
 
-  async exportFile(user: AccessTokenPayload, fileId: string, format: 'docx'|'xlsx'|'pptx'|'csv'|'txt'|'odt'|'ods'|'odp'|'pdf') {
+  /**
+   * Shared export core: policy + DLP + tenant-scoped open + audit +
+   * notification run exactly once whichever wire format the caller
+   * picks. Returns the raw bytes; see exportFile (base64 JSON, kept for
+   * existing clients/internal callers) and exportFileDownload (binary).
+   */
+  async exportFileDownload(user: AccessTokenPayload, fileId: string, format: 'docx'|'xlsx'|'pptx'|'csv'|'txt'|'odt'|'ods'|'odp'|'pdf') {
     const policy = await this.getOfficePolicy(user, fileId);
     if (!policy.allowExport) throw new ForbiddenException('Export is disabled by Office policy');
     await this.dlp.assertAllowed(user, fileId, 'DOWNLOAD');
@@ -1344,6 +1350,11 @@ export class OfficeService implements OfficeEngine {
     const result = await this.conversion.export(document.type as OfficeType, document.content, format);
     await this.auditOfficeEvent(user, 'OFFICE_EXPORT', fileId, { format, filename: result.filename, bytes: result.buffer.byteLength });
     await this.notifications.createOfficeNotification({ userId: user.sub, orgId: user.org_id, category: 'exports', title: 'Office export completed', body: `${result.filename} was exported as ${format.toUpperCase()}.`, resourceType: 'FILE', resourceId: fileId }).catch(() => undefined);
+    return { filename: result.filename, mimeType: result.mimeType, buffer: result.buffer };
+  }
+
+  async exportFile(user: AccessTokenPayload, fileId: string, format: 'docx'|'xlsx'|'pptx'|'csv'|'txt'|'odt'|'ods'|'odp'|'pdf') {
+    const result = await this.exportFileDownload(user, fileId, format);
     return { filename: result.filename, mimeType: result.mimeType, dataBase64: result.buffer.toString('base64') };
   }
 

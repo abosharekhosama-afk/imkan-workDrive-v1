@@ -3,13 +3,66 @@ import { accessCookieMaxAgeSec, assertSecureApiUrl, isAccessTokenExpired } from 
 export class ApiError extends Error {
   status: number;
   code?: string;
+  /** Seconds from the response `Retry-After` header, when the server sent one. */
+  retryAfter?: number;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     if (code) this.code = code;
+    if (retryAfter !== undefined) this.retryAfter = retryAfter;
   }
+}
+
+/** Parse a `Retry-After` header (delta-seconds or HTTP-date) into seconds. */
+export function parseRetryAfter(header: string | null | undefined, nowMs = Date.now()): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  const when = Date.parse(trimmed);
+  if (Number.isFinite(when)) return Math.max(0, Math.ceil((when - nowMs) / 1000));
+  return undefined;
+}
+
+/** Transient statuses worth retrying for idempotent reads. */
+export function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503;
+}
+
+/** Only safe reads are auto-retried; mutations are never replayed. */
+export function isIdempotentReadMethod(method: string | undefined): boolean {
+  const normalized = (method ?? "GET").toUpperCase();
+  return normalized === "GET" || normalized === "HEAD";
+}
+
+export const API_MAX_RETRIES = 2;
+const RETRY_BASE_MS = 300;
+const RETRY_MAX_MS = 10_000;
+
+/**
+ * Delay before retry `attempt` (0-based): the server's Retry-After wins
+ * (capped so a page never hangs on an extreme value), otherwise exponential
+ * backoff (300ms, 600ms) plus up to 250ms of jitter to de-synchronise tabs.
+ */
+export function retryDelayMs(
+  attempt: number,
+  retryAfterSec?: number,
+  random: () => number = Math.random,
+): number {
+  if (retryAfterSec !== undefined && Number.isFinite(retryAfterSec)) {
+    return Math.min(RETRY_MAX_MS, Math.max(0, retryAfterSec * 1000));
+  }
+  const backoff = RETRY_BASE_MS * 2 ** attempt;
+  return Math.min(RETRY_MAX_MS, backoff + Math.floor(random() * 250));
+}
+
+function sleep(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
 }
 
 /**
@@ -130,7 +183,12 @@ function parseApiError(response: Response, rawBody: string): ApiError {
   } catch {
     // Preserve the original plain-text response body.
   }
-  return new ApiError(response.status, message, code);
+  return new ApiError(
+    response.status,
+    message,
+    code,
+    parseRetryAfter(response.headers.get("retry-after")),
+  );
 }
 
 async function parseApiSuccess<T>(response: Response): Promise<T> {
@@ -140,6 +198,21 @@ async function parseApiSuccess<T>(response: Response): Promise<T> {
     throw new ApiError(502, "WORKFLOW_API_INVALID_RESPONSE");
   }
   return (await response.json()) as T;
+}
+
+/**
+ * In-flight GET dedupe: identical concurrent reads (same path, headers and
+ * tenant token) share one network request instead of stampeding the API on
+ * page open, where sidebar/auth-gate/file-browser all ask for the same data.
+ * Entries live only while the request is in flight — this is not a cache.
+ */
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+function dedupeKey(path: string, init: RequestInit, token: string): string {
+  const headers = new Headers(init.headers);
+  headers.delete("Authorization");
+  const headerPart = [...headers.entries()].sort(([a], [b]) => a.localeCompare(b)).join("\n");
+  return `${(init.method ?? "GET").toUpperCase()} ${path}\n${token}\n${headerPart}`;
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -159,6 +232,25 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     throw new ApiError(401, "UNAUTHENTICATED");
   }
 
+  const execute = () => executeApiRequest<T>(path, init, token);
+
+  // Dedupe only plain reads: a caller-supplied AbortSignal or body means the
+  // request is not safely shareable with other callers.
+  const dedupable = isIdempotentReadMethod(init.method) && !init.signal && !init.body;
+  if (!dedupable) return execute();
+
+  const key = dedupeKey(path, init, token);
+  const existing = inFlightGets.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = execute().finally(() => {
+    if (inFlightGets.get(key) === promise) inFlightGets.delete(key);
+  });
+  inFlightGets.set(key, promise);
+  return promise;
+}
+
+async function executeApiRequest<T>(path: string, init: RequestInit, initialToken: string): Promise<T> {
+  let token = initialToken;
   const buildHeaders = (accessToken: string) => {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${accessToken}`);
@@ -174,27 +266,46 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     return headers;
   };
 
-  let response = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...init,
-    headers: buildHeaders(token),
-  });
+  const fetchOnce = async (): Promise<Response> => {
+    let response = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...init,
+      headers: buildHeaders(token),
+    });
 
-  // Expired access token: rotate via refresh token once, then retry the request.
-  if (response.status === 401 && !path.startsWith("/auth/")) {
-    const refreshed = await tryRefreshAccessToken();
-    if (refreshed) {
-      response = await fetch(`${getApiBaseUrl()}${path}`, {
-        ...init,
-        headers: buildHeaders(refreshed),
-      });
+    // Expired access token: rotate via refresh token once, then retry the
+    // request. This is the only automatic replay a mutation ever gets.
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+      const refreshed = await tryRefreshAccessToken();
+      if (refreshed) {
+        token = refreshed;
+        response = await fetch(`${getApiBaseUrl()}${path}`, {
+          ...init,
+          headers: buildHeaders(refreshed),
+        });
+      }
     }
-  }
+    return response;
+  };
 
-  if (!response.ok) {
-    throw parseApiError(response, await response.text());
-  }
+  // Idempotent reads retry transient failures (429/502/503, network) at most
+  // twice, honouring Retry-After; mutations surface the first failure.
+  const maxRetries = isIdempotentReadMethod(init.method) ? API_MAX_RETRIES : 0;
+  for (let attempt = 0; ; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetchOnce();
+    } catch (error) {
+      if (attempt >= maxRetries || isAbortError(error) || init.signal?.aborted) throw error;
+      await sleep(retryDelayMs(attempt));
+      continue;
+    }
 
-  return parseApiSuccess<T>(response);
+    if (response.ok) return parseApiSuccess<T>(response);
+
+    const apiError = parseApiError(response, await response.text());
+    if (attempt >= maxRetries || !isRetryableStatus(response.status)) throw apiError;
+    await sleep(retryDelayMs(attempt, apiError.retryAfter));
+  }
 }
 
 export function isUnauthorizedError(error: unknown): boolean {

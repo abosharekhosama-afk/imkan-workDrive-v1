@@ -1,6 +1,7 @@
 import { submitOfficeOperation, openOfficeDocument, type OfficeOperationPatch } from '@/lib/api/office';
 import { ApiError } from '@/lib/api/client';
 import { diffOfficeDocuments } from './offline-logic';
+import { createOfficeQueueFlusher, type OfficeSyncCallbacks } from './office-sync-retry';
 
 export type OfficeQueuedOperation = { opId:string; fileId:string; baseRevision:number; patches:OfficeOperationPatch[]; createdAt:string; kind:'SHEET'|'SHOW'|'WRITER'; clientId:string; sequence:number; held?:boolean };
 const key=(fileId:string)=>`imkan:office:offline:${fileId}`;
@@ -20,8 +21,11 @@ function readSnapshotDocument(fileId:string){
   }catch{return null}
 }
 
-export async function flushOfficeQueue(fileId:string,sessionId:string|undefined,onRevision?:(r:number)=>void,onConflict?:(e:unknown)=>void){
-  if(typeof navigator!=='undefined'&&!navigator.onLine)return;
+async function runOfficeQueueOnce(fileId:string,sessionId:string|undefined,onRevision:(r:number)=>void){
+  const pendingCount=()=>readOfficeQueue(fileId).filter(op=>!op.held).length;
+  if(typeof navigator!=='undefined'&&!navigator.onLine){
+    return {queueCount:pendingCount(),error:pendingCount()?new TypeError('Failed to fetch (offline)'):undefined};
+  }
   for(const op of [...readOfficeQueue(fileId)]){
     if(op.held) continue;
     let current=op;
@@ -32,7 +36,7 @@ export async function flushOfficeQueue(fileId:string,sessionId:string|undefined,
         removeOfficeOperation(fileId,current.opId);
         const rest=readOfficeQueue(fileId).map(x=>({...x,baseRevision:r.revision}));
         if(rest.length)localStorage.setItem(key(fileId),JSON.stringify(rest));
-        onRevision?.(r.revision);
+        onRevision(r.revision);
         break;
       }catch(e){
         const code=e instanceof ApiError?e.code:undefined;
@@ -44,8 +48,7 @@ export async function flushOfficeQueue(fileId:string,sessionId:string|undefined,
             replaceQueuedOperation(fileId,current);
             continue;
           }catch{
-            onConflict?.(e);
-            return;
+            return {queueCount:pendingCount(),error:e};
           }
         }
         if(code==='OFFICE_OPERATION_EMPTY'){
@@ -61,13 +64,29 @@ export async function flushOfficeQueue(fileId:string,sessionId:string|undefined,
             }
           }catch{/* fall through */}
           removeOfficeOperation(fileId,current.opId);
-          continue;
+          break;
         }
-        onConflict?.(e);
-        break;
+        // Stop at the first failure: later operations must not jump the
+        // queue. The flusher keeps the work dirty and retries transient
+        // failures with backoff / on reconnect.
+        return {queueCount:pendingCount(),error:e};
       }
     }
   }
+  return {queueCount:pendingCount()};
+}
+
+const officeQueueFlusher=createOfficeQueueFlusher(runOfficeQueueOnce);
+
+/**
+ * Flush queued Sheet/Show operations. Transient failures retry with
+ * backoff and on `online`; `onDrained` fires when the queue empties
+ * (including via an automatic retry) so save status can clear.
+ * Pass `{force:true}` from an explicit Save action to skip backoff.
+ */
+export function flushOfficeQueue(fileId:string,sessionId:string|undefined,onRevision?:(r:number)=>void,onConflict?:(e:{status?:number;code?:string;message?:string})=>void,onDrained?:()=>void,options?:{force?:boolean}){
+  const callbacks:OfficeSyncCallbacks={onRevision,onError:onConflict as OfficeSyncCallbacks['onError'],onDrained};
+  return officeQueueFlusher.flush(fileId,sessionId,callbacks,options?.force);
 }
 const clientKey=(fileId:string)=>`imkan:office:client:${fileId}`;
 function getClientId(fileId:string){let id=localStorage.getItem(clientKey(fileId));if(!id){id=crypto.randomUUID();localStorage.setItem(clientKey(fileId),id)}return id}
