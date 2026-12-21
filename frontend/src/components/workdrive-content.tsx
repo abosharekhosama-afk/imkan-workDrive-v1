@@ -11,12 +11,15 @@ const GlobalPreviewHost = lazyPanel(() => import("./global-preview-host").then((
 export function WorkdriveContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isAdminConsole = pathname === "/admin" || pathname.startsWith("/admin/");
+  // Platform admin is a standalone shell, never inside the organization UI.
+  const isPlatformAdmin = pathname === "/platform" || pathname.startsWith("/platform/");
+  const isSupport = pathname === "/support" || pathname.startsWith("/support/");
   const isPublicPage =
     pathname === "/" ||
     ["/products", "/solutions", "/services", "/security", "/privacy", "/terms"].some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
-  if (isAdminConsole || isPublicPage) return <>{children}</>;
+  if (isAdminConsole || isPlatformAdmin || isSupport || isPublicPage) return <>{children}</>;
   return (
     <ZohoWorkdriveLayout>
       {children}

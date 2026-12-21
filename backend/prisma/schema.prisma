@@ -394,6 +394,9 @@ model Organization {
   backupRestoreJobs    BackupRestoreJob[]
   backupPurgeRequests  BackupPurgeRequest[]
   officeSignatureRequests OfficeSignatureRequest[]
+  platformAuditLogs PlatformAuditLog[]
+  platformNotes     PlatformNote[]
+  supportTickets    SupportTicket[]
 
   @@map("organizations")
 }
@@ -493,6 +496,15 @@ model User {
   workflowDataTemplateVersions WorkflowDataTemplateVersion[]
 
   connectionShares       ConnectionShare[] @relation("ConnectionShareUser")
+  platformStaff          PlatformStaff? @relation("PlatformStaffUser")
+  platformStaffGranted   PlatformStaff[] @relation("PlatformStaffGrantedBy")
+  platformAuditLogs      PlatformAuditLog[] @relation("PlatformAuditActor")
+  platformNotesAuthored  PlatformNote[] @relation("PlatformNoteAuthor")
+  platformNotesAbout     PlatformNote[] @relation("PlatformNoteSubjectUser")
+  supportTicketsRequested SupportTicket[] @relation("SupportTicketRequester")
+  supportMessagesAuthored SupportTicketMessage[] @relation("SupportMessageAuthor")
+  supportAttachmentsUploaded SupportTicketAttachment[] @relation("SupportAttachmentUploader")
+  supportCannedResponses SupportCannedResponse[] @relation("SupportCannedAuthor")
   workspaceLabels WorkspaceLabel[]
   workspaceLabelResources WorkspaceLabelResource[]
 
@@ -3113,4 +3125,220 @@ model OfficeSignatureEvent {
 
   @@index([requestId, createdAt])
   @@map("office_signature_events")
+}
+
+
+/// Platform staff roles — completely separate from organization membership
+/// roles (OrgRole). A platform role is never granted from an organization
+/// UI and never appears to organization users. See platform admin plan §3.
+enum PlatformRole {
+  PLATFORM_OWNER
+  PLATFORM_ADMIN
+  BILLING
+  SUPPORT
+  READ_ONLY
+}
+
+enum PlatformStaffStatus {
+  ACTIVE
+  DISABLED
+}
+
+/// One row per platform staff member. userId is unique: a user holds at
+/// most one platform role at a time.
+model PlatformStaff {
+  id           String              @id @default(uuid()) @db.Char(36)
+  userId       String              @unique @map("user_id") @db.Char(36)
+  role         PlatformRole
+  status       PlatformStaffStatus @default(ACTIVE)
+  grantedById  String?             @map("granted_by_id") @db.Char(36)
+  grantedAt    DateTime            @default(now()) @map("granted_at")
+  lastActiveAt DateTime?           @map("last_active_at")
+  mfaEnabledAt DateTime?           @map("mfa_enabled_at")
+  ipAllowlist  Json?               @map("ip_allowlist")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  user      User  @relation("PlatformStaffUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("PlatformStaffGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  assignedSupportTickets SupportTicket[] @relation("SupportTicketAssignee")
+
+  @@index([role, status])
+  @@map("platform_staff")
+}
+
+/// Append-only audit of every platform write (and bootstrap grant).
+/// No update/delete path exists in the API.
+model PlatformAuditLog {
+  id          String       @id @default(uuid()) @db.Char(36)
+  actorUserId String       @map("actor_user_id") @db.Char(36)
+  actorRole   PlatformRole @map("actor_role")
+  action      String       @db.VarChar(100)
+  targetType  String       @map("target_type") @db.VarChar(100)
+  targetId    String       @map("target_id") @db.Char(36)
+  orgId       String?      @map("org_id") @db.Char(36)
+  before      Json?
+  after       Json?
+  reason      String?      @db.Text
+  ipAddress   String?      @map("ip_address") @db.VarChar(64)
+  userAgent   String?      @map("user_agent") @db.Text
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  actor        User          @relation("PlatformAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@index([action, createdAt])
+  @@map("platform_audit_logs")
+}
+
+/// Internal staff note about an organization and/or a user.
+/// Never exposed to subscribers.
+model PlatformNote {
+  id        String   @id @default(uuid()) @db.Char(36)
+  orgId     String?  @map("org_id") @db.Char(36)
+  userId    String?  @map("user_id") @db.Char(36)
+  authorId  String   @map("author_id") @db.Char(36)
+  body      String   @db.Text
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  subjectUser  User?         @relation("PlatformNoteSubjectUser", fields: [userId], references: [id], onDelete: Cascade)
+  author       User          @relation("PlatformNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, createdAt])
+  @@index([userId, createdAt])
+  @@index([authorId, createdAt])
+  @@map("platform_notes")
+}
+
+
+/// Technical support (platform plan §13). Tickets belong to exactly one
+/// customer organization and requester; platform staff access is scoped
+/// by PlatformGuard and never grants customer file/billing access.
+enum SupportTicketCategory {
+  TECHNICAL
+  ACCOUNT
+  BILLING
+  LIMITS
+  OFFICE
+  SECURITY
+  OTHER
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SupportTicketStatus {
+  NEW
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportEscalation {
+  NONE
+  PLATFORM_ADMIN
+  BILLING
+}
+
+enum SupportAuthorType {
+  CUSTOMER
+  STAFF
+  SYSTEM
+}
+
+model SupportTicket {
+  id                  String                @id @default(uuid()) @db.Char(36)
+  number              Int                   @unique @default(autoincrement())
+  orgId               String                @map("org_id") @db.Char(36)
+  requesterId         String                @map("requester_id") @db.Char(36)
+  assigneeStaffId     String?               @map("assignee_staff_id") @db.Char(36)
+  subject             String                @db.VarChar(200)
+  category            SupportTicketCategory @default(TECHNICAL)
+  priority            SupportTicketPriority @default(NORMAL)
+  status              SupportTicketStatus   @default(NEW)
+  escalation          SupportEscalation     @default(NONE)
+  escalationReason    String?               @map("escalation_reason") @db.Text
+  firstResponseDueAt  DateTime              @map("first_response_due_at")
+  resolutionDueAt     DateTime              @map("resolution_due_at")
+  firstRespondedAt    DateTime?             @map("first_responded_at")
+  resolvedAt          DateTime?             @map("resolved_at")
+  closedAt            DateTime?             @map("closed_at")
+  satisfactionRating  Int?                  @map("satisfaction_rating")
+  satisfactionComment String?               @map("satisfaction_comment") @db.Text
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+
+  organization Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  requester    User                     @relation("SupportTicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignee     PlatformStaff?           @relation("SupportTicketAssignee", fields: [assigneeStaffId], references: [id], onDelete: SetNull)
+  messages     SupportTicketMessage[]
+  attachments  SupportTicketAttachment[]
+
+  @@index([orgId, requesterId, createdAt])
+  @@index([status, priority, createdAt])
+  @@index([assigneeStaffId, status])
+  @@index([escalation, status])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id         String            @id @default(uuid()) @db.Char(36)
+  ticketId   String            @map("ticket_id") @db.Char(36)
+  authorId   String?           @map("author_id") @db.Char(36)
+  authorType SupportAuthorType
+  internal   Boolean           @default(false)
+  body       String            @db.Text
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?         @relation("SupportMessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
+}
+
+model SupportTicketAttachment {
+  id           String   @id @default(uuid()) @db.Char(36)
+  ticketId     String   @map("ticket_id") @db.Char(36)
+  messageId    String?  @map("message_id") @db.Char(36)
+  uploaderId   String   @map("uploader_id") @db.Char(36)
+  fileName     String   @map("file_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(120)
+  sizeBytes    Int      @map("size_bytes")
+  sha256       String   @db.Char(64)
+  contentBase64 String  @map("content_base64") @db.LongText
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  ticket   SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploader User          @relation("SupportAttachmentUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_attachments")
+}
+
+model SupportCannedResponse {
+  id        String   @id @default(uuid()) @db.Char(36)
+  titleAr   String   @map("title_ar") @db.VarChar(160)
+  titleEn   String   @map("title_en") @db.VarChar(160)
+  bodyAr    String   @map("body_ar") @db.Text
+  bodyEn    String   @map("body_en") @db.Text
+  active    Boolean  @default(true)
+  authorId  String   @map("author_id") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  author User @relation("SupportCannedAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([active, updatedAt])
+  @@map("support_canned_responses")
 }

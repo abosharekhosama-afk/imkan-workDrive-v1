@@ -36,6 +36,7 @@ import { AiModule } from './ai/ai.module';
 import { CollectionsModule } from './collections/collections.module';
 import { WorkspaceLabelsModule } from './workspace-labels/workspace-labels.module';
 import { BackupModule } from './backup/backup.module';
+import { PlatformModule } from './platform/platform.module';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { BackupModule } from './backup/backup.module';
     CollectionsModule,
     WorkspaceLabelsModule,
     BackupModule,
+    PlatformModule,
   ],
   controllers: [AppController],
   providers: [AppService],
