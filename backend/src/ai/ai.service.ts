@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OfficeService } from '../office/office.service';
 import { PermissionService } from '../permissions/permission.service';
 import { AuditService } from '../audit/audit.service';
+import { recordUsageEvent } from '../platform/usage-recorder';
 import {
   OFFICE_AI_ACTIONS,
   OFFICE_AI_CAPS,
@@ -199,6 +200,13 @@ export class AiService {
         inputHash,
         outputLength: result.text.length,
       });
+      // Usage metering hook (§11): provider-reported tokens only.
+      if (result.usage?.promptTokens) {
+        recordUsageEvent(this.prisma, { orgId: user.org_id, metricKey: 'ai_tokens_in', quantity: result.usage.promptTokens, unit: 'tokens', sourceType: 'AI', actorUserId: user.sub, metadata: { action: officeAction, model: config.model } });
+      }
+      if (result.usage?.completionTokens) {
+        recordUsageEvent(this.prisma, { orgId: user.org_id, metricKey: 'ai_tokens_out', quantity: result.usage.completionTokens, unit: 'tokens', sourceType: 'AI', actorUserId: user.sub, metadata: { action: officeAction, model: config.model } });
+      }
       return {
         mode: 'provider',
         generative: true,

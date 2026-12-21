@@ -16,7 +16,7 @@ import {
   verifyObjectAccess,
   type ObjectAccessMethod,
 } from './object-access-token';
-import { buildTenantObjectKey, parseTenantObjectKey, buildPublicTemplateObjectKey, parsePublicTemplateObjectKey, isPublicTemplateObjectKey, isBackupObjectKey, assertAllowedObjectKey } from './object-key';
+import { buildTenantObjectKey, parseTenantObjectKey, buildPublicTemplateObjectKey, parsePublicTemplateObjectKey, isPublicTemplateObjectKey, isBackupObjectKey, assertAllowedObjectKey, isPlatformPrivateObjectKey, parsePlatformPrivateObjectKey } from './object-key';
 import type {
   SignedUrlResult,
   StorageObjectRequest,
@@ -185,7 +185,11 @@ export class LocalDiskStorageAdapter implements StorageService {
   async assertStoredObjectExists(storageKey: string): Promise<void> {
     try {
       assertAllowedObjectKey(storageKey);
-      if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
+      if (isPlatformPrivateObjectKey(storageKey)) {
+        if (parsePlatformPrivateObjectKey(storageKey)!.orgId !== this.requireOrgId()) {
+          throw new ForbiddenException('Resource does not belong to this organization');
+        }
+      } else if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
         const parsed = parseTenantObjectKey(storageKey);
         if (parsed.orgId !== this.requireOrgId()) {
           throw new ForbiddenException('Resource does not belong to this organization');
@@ -243,7 +247,9 @@ export class LocalDiskStorageAdapter implements StorageService {
 
   async readStoredObject(storageKey: string): Promise<Buffer> {
     assertAllowedObjectKey(storageKey);
-    if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
+    if (isPlatformPrivateObjectKey(storageKey)) {
+      if (parsePlatformPrivateObjectKey(storageKey)!.orgId !== this.requireOrgId()) throw new ForbiddenException('Resource does not belong to this organization');
+    } else if (!isPublicTemplateObjectKey(storageKey) && !isBackupObjectKey(storageKey)) {
       const parsed = parseTenantObjectKey(storageKey);
       if (parsed.orgId !== this.requireOrgId()) throw new ForbiddenException('Resource does not belong to this organization');
     }
@@ -319,9 +325,12 @@ export class LocalDiskStorageAdapter implements StorageService {
 
   resolveObjectPath(objectKey: string): string {
     const root = resolve(this.localRoot());
+    const platformPrivate = parsePlatformPrivateObjectKey(objectKey);
     const target = isPublicTemplateObjectKey(objectKey)
       ? resolve(root, 'public_templates', parsePublicTemplateObjectKey(objectKey).fileId, parsePublicTemplateObjectKey(objectKey).versionId)
-      : (() => { const parsed = parseTenantObjectKey(objectKey); return resolve(root, `tenant_${parsed.orgId}`, 'files', parsed.fileId, parsed.versionId); })();
+      : platformPrivate
+        ? resolve(root, 'platform_private', platformPrivate.orgId, platformPrivate.kind, platformPrivate.attachmentId)
+        : (() => { const parsed = parseTenantObjectKey(objectKey); return resolve(root, `tenant_${parsed.orgId}`, 'files', parsed.fileId, parsed.versionId); })();
     if (target !== root && !target.startsWith(root + sep)) {
       throw new ForbiddenException('Invalid object path');
     }
@@ -342,7 +351,12 @@ export class LocalDiskStorageAdapter implements StorageService {
     if (request.storageKey) {
       // Live tenant keys must match org. Backup namespace + public templates are
       // validated by assertAllowedObjectKey in copy/read paths (not tenant UUID shape).
-      if (
+      if (isPlatformPrivateObjectKey(request.storageKey)) {
+        const parsed = parsePlatformPrivateObjectKey(request.storageKey)!;
+        if (parsed.orgId !== orgId) {
+          throw new ForbiddenException('Storage key does not belong to this organization');
+        }
+      } else if (
         !isPublicTemplateObjectKey(request.storageKey) &&
         !isBackupObjectKey(request.storageKey)
       ) {

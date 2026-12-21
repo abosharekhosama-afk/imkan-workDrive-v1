@@ -2,12 +2,14 @@ import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AccessTokenPayload } from '../auth/jwt.types';
 import { IntegrationWebhooksService } from '../integration-keys/integration-webhooks';
+import { BillingService } from '../platform/billing.service';
 
 @Injectable()
 export class QuotaService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly webhooks?: IntegrationWebhooksService,
+    @Optional() private readonly billing?: BillingService,
   ) {}
 
   async get(u: AccessTokenPayload) {
@@ -67,7 +69,14 @@ export class QuotaService {
   async assertAvailable(u: AccessTokenPayload, size: bigint) {
     const q = await this.get(u);
     const used = BigInt(q.usedBytes);
-    const limit = BigInt(q.quotaBytes);
+    // Phase 2: effective limit = override > plan (+extra storage),
+    // grandfathered quota when no subscription; read-only blocks
+    // uploads. Falls back to the stored quota if billing is absent.
+    let limit = BigInt(q.quotaBytes);
+    if (this.billing) {
+      const effective = await this.billing.assertCanUpload(u.org_id, size, used);
+      if (effective.storageBytes !== null) limit = effective.storageBytes;
+    }
     if (used + size > limit) {
       await this.emitQuota(
         u.org_id,

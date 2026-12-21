@@ -11,7 +11,13 @@ import {
 } from "react";
 import { useLocale } from "@/components/locale-provider";
 import { ApiError } from "@/lib/api/client";
-import { getPlatformMe, type PlatformMe } from "@/lib/api/platform";
+import {
+  endOpsImpersonation,
+  getOpsImpersonation,
+  getPlatformMe,
+  type OpsImpersonation,
+  type PlatformMe,
+} from "@/lib/api/platform";
 import type { MessageKey } from "@/i18n";
 
 const PlatformMeContext = createContext<PlatformMe | null>(null);
@@ -22,10 +28,15 @@ export function usePlatformMe(): PlatformMe {
   return me;
 }
 
-const NAV: { href: string; key: MessageKey }[] = [
+const NAV: { href: string; key: MessageKey; billing?: boolean }[] = [
   { href: "/platform", key: "platform.nav.dashboard" },
   { href: "/platform/organizations", key: "platform.nav.organizations" },
+  { href: "/platform/plans", key: "platform.nav.plans", billing: true },
+  { href: "/platform/subscriptions", key: "platform.nav.subscriptions", billing: true },
+  { href: "/platform/activations", key: "platform.nav.activations", billing: true },
+  { href: "/platform/billing-settings", key: "platform.nav.billingSettings", billing: true },
   { href: "/platform/support", key: "platform.nav.support" },
+  { href: "/platform/operations", key: "platform.nav.operations" },
   { href: "/platform/staff", key: "platform.nav.staff" },
   { href: "/platform/audit", key: "platform.nav.audit" },
 ];
@@ -42,6 +53,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"loading" | "ready" | "forbidden" | "error">(
     "loading",
   );
+  const [impersonation, setImpersonation] = useState<OpsImpersonation["active"]>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +70,13 @@ export function PlatformShell({ children }: { children: ReactNode }) {
         } else {
           setState("error");
         }
+      });
+    getOpsImpersonation()
+      .then((value) => {
+        if (!cancelled) setImpersonation(value.active);
+      })
+      .catch(() => {
+        // Operations backend may not be deployed yet — no banner, no error.
       });
     return () => {
       cancelled = true;
@@ -89,7 +108,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
             <span>{label("platform.subtitle")}</span>
           </div>
           <nav className="wdp-nav" aria-label={label("platform.title")}>
-            {NAV.map((item) => {
+            {NAV.filter((item) => !item.billing || !me || ['PLATFORM_OWNER', 'PLATFORM_ADMIN', 'BILLING'].includes(me.role)).map((item) => {
               const active =
                 item.href === "/platform"
                   ? pathname === "/platform"
@@ -108,6 +127,33 @@ export function PlatformShell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
         </header>
+        {impersonation && pathname !== "/platform/operations" ? (
+          <div className="wdp-banner" role="alert">
+            <div>
+              <strong>{label("platform.ops.impActive")}</strong>
+              <span>
+                {label("platform.ops.impActiveBody")}{" "}
+                {[impersonation.orgName, impersonation.targetEmail]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+            <Link className="wdp-btn" href="/platform/operations">
+              {label("platform.nav.operations")}
+            </Link>
+            <button
+              className="wdp-btn"
+              type="button"
+              onClick={() =>
+                endOpsImpersonation()
+                  .then(() => setImpersonation(null))
+                  .catch(() => undefined)
+              }
+            >
+              {label("platform.ops.impEnd")}
+            </button>
+          </div>
+        ) : null}
         {state === "loading" ? (
           <div className="wdp-skel" aria-label={label("platform.loading")}>
             <i />

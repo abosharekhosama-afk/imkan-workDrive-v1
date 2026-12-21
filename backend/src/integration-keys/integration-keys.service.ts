@@ -26,6 +26,7 @@ import {
   normalizeWebhookEvents,
 } from './integration-webhooks';
 import { parseWebhookRegistration } from './integration-key-mint';
+import { recordUsageEvent } from '../platform/usage-recorder';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -416,6 +417,12 @@ export class IntegrationKeysService {
     };
 
     const now = new Date();
+    // Usage metering hook (§11): one api_requests event per key use.
+    recordUsageEvent(this.prisma, {
+      orgId: key.orgId, metricKey: 'api_requests', quantity: 1,
+      sourceType: 'INTEGRATION_KEY', sourceId: key.id,
+      metadata: { scope: rule.scope, method: request.method },
+    });
     void this.prisma.integrationApiKey
       .update({ where: { id: key.id }, data: { lastUsedAt: now } })
       .catch(() => undefined);

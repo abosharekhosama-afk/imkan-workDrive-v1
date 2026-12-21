@@ -14,12 +14,14 @@ export function WorkdriveContent({ children }: { children: ReactNode }) {
   // Platform admin is a standalone shell, never inside the organization UI.
   const isPlatformAdmin = pathname === "/platform" || pathname.startsWith("/platform/");
   const isSupport = pathname === "/support" || pathname.startsWith("/support/");
+  // Billing is the organization owner's standalone Grok surface.
+  const isBilling = pathname === "/billing" || pathname.startsWith("/billing/");
   const isPublicPage =
     pathname === "/" ||
-    ["/products", "/solutions", "/services", "/security", "/privacy", "/terms"].some(
+    ["/products", "/solutions", "/services", "/security", "/privacy", "/terms", "/pricing"].some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
-  if (isAdminConsole || isPlatformAdmin || isSupport || isPublicPage) return <>{children}</>;
+  if (isAdminConsole || isPlatformAdmin || isSupport || isBilling || isPublicPage) return <>{children}</>;
   return (
     <ZohoWorkdriveLayout>
       {children}

@@ -124,3 +124,75 @@ html[data-theme="dark"] .wdp-error { color: #ff8a7a; }
 }
 
 .wdp-kpi strong span.wdp-bytes { font-size: inherit; color: inherit; }
+
+/* Phase 2 billing/pricing — same Grok tokens as the platform shell. */
+.wdp-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin: 24px 0; }
+.wdp-plan { background: var(--paper); padding: 24px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wdp-plan[data-current="true"] { background: var(--card); }
+.wdp-plan h3 { margin: 0; font-size: 17px; font-weight: 650; }
+.wdp-plan-desc { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+.wdp-plan-price { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.wdp-plan-price strong { color: var(--ink); font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
+.wdp-plan-list { margin: 8px 0 16px; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; }
+.wdp-plan-list li { padding-bottom: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.wdp-plan .wdp-btn { margin-top: auto; align-self: flex-start; }
+.wdp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.wdp-thread { display: grid; gap: 10px; margin: 12px 0; }
+.wdp-msg { background: var(--card); border-radius: 16px; padding: 12px 16px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.wdp-msg span { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.wdp-pending { background: var(--card); border-radius: 16px; padding: 16px 18px; font-size: 14px; line-height: 1.7; margin: 16px 0; }
+
+/* Operations console — same Grok tokens; CSS-bar chart, banner, compact rows. */
+.wdp-ops-section { margin-top: 40px; }
+.wdp-ops-kpis { margin-top: 18px; }
+.wdp-ops-h3 { font-size: 13.5px; font-weight: 650; color: var(--muted); margin: 26px 0 2px; }
+.wdp-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  background: var(--ink); color: var(--off); border-radius: 18px;
+  padding: 16px 20px; margin-top: 22px;
+}
+.wdp-banner > div { flex: 1; min-width: min(280px, 100%); display: grid; gap: 3px; }
+.wdp-banner strong { font-size: 14.5px; }
+.wdp-banner span { font-size: 13px; opacity: 0.82; line-height: 1.6; overflow-wrap: anywhere; }
+.wdp-banner .wdp-btn { background: var(--off); color: var(--ink); border-color: var(--off); }
+.wdp-chart {
+  display: flex; align-items: flex-end; gap: 6px; height: 148px;
+  padding: 18px 4px 0; border-bottom: 1px solid var(--line); overflow: hidden;
+}
+.wdp-chart-col {
+  flex: 1; min-width: 0; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px;
+}
+.wdp-chart-col i {
+  display: block; width: min(34px, 100%); min-height: 3px;
+  background: var(--ink); border-radius: 6px 6px 0 0; opacity: 0.88;
+}
+.wdp-chart-col span {
+  font-size: 10.5px; color: var(--muted); direction: ltr; unicode-bidi: isolate;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wdp-btn-sm { padding: 6px 14px; font-size: 12.5px; }
+.wdp-actions-sm { margin: 6px 0 0; justify-content: flex-end; }
+.wdp-input-sm { width: min(180px, 42vw); padding: 7px 12px; border-radius: 999px; font-size: 12.5px; }
+.wdp-inline-form { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.wdp-secret { overflow-wrap: anywhere; font-size: 13px; }
+.wdp-row-side > span { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .wdp-banner .wdp-btn { width: 100%; }
+  .wdp-chart { height: 118px; gap: 3px; }
+  .wdp-row { gap: 10px; }
+  .wdp-row-side { max-width: 46%; }
+  .wdp-row-side .wdp-btn { white-space: normal; }
+}
+
+/* Platform pages are documents, not the app shell: globals.css locks
+   html/body overflow for the workspace frame and exempts public/auth
+   only, which clipped long platform pages at the viewport with dead
+   scrolling. Same exemption here (this file loads on /platform only). */
+html:has(.wd-platform),
+body:has(.wd-platform) {
+  height: auto;
+  max-height: none;
+  overflow-x: clip;
+  overflow-y: visible;
+}
