@@ -385,8 +385,11 @@ export class AuthService {
     const record = await this.prisma.passwordResetToken.findFirst({ where: { tokenHash: this.hashToken(token), usedAt: null, expiresAt: { gt: new Date() } } });
     if (!record) throw new BadRequestException('Invalid or expired reset token');
     const passwordHash = await this.hash(password);
+    const account = await this.prisma.user.findUnique({ where: { id: record.userId }, select: { status: true } });
     await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
+      // Invited accounts (e.g. support staff) activate by setting a
+      // password; suspended/deactivated accounts stay as they are.
+      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash, ...(account?.status === 'INVITED' ? { status: 'ACTIVE' as const, emailVerifiedAt: new Date() } : {}) } }),
       this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
       this.prisma.session.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
