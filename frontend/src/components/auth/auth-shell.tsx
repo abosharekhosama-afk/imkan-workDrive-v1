@@ -13,7 +13,7 @@ import { useLocale } from "../locale-provider";
  */
 const COPY = {
   en: {
-    eyebrow: "IMKAN WorkDrive",
+    eyebrow: "Team workspace",
     headA: "Your team's files,",
     headB: "in one secure workspace.",
     panel: "Team folders with real permissions, an office suite beside your files, and sharing you stay in control of.",
@@ -21,7 +21,7 @@ const COPY = {
     back: "Back to site",
   },
   ar: {
-    eyebrow: "IMKAN WorkDrive",
+    eyebrow: "مساحة عمل الفريق",
     headA: "ملفات فريقك،",
     headB: "في مساحة عمل آمنة واحدة.",
     panel: "مجلدات فريق بصلاحيات حقيقية، ومكتب بجانب ملفاتك، ومشاركة تبقى أنت المسيطر عليها.",

@@ -49,7 +49,8 @@ export const CSS = `
 .wdpub .pub-arrow-link:hover{gap:10px}
 .wdpub .pub-divider{height:1px;background:var(--line);position:relative;border:0;margin:0}
 .wdpub .pub-divider::before{content:"";position:absolute;inset-inline-start:0;top:0;width:8px;height:1px;background:var(--ink)}
-.wdpub .pub-section{padding-block:28px 104px}
+.wdpub .pub-section{padding-block:28px 104px;scroll-margin-top:76px}
+.wdpub section{scroll-margin-top:76px}
 .wdpub .pub-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:44px}
 .wdpub .pub-section-head .pub-eyebrow{margin-bottom:14px}
 .wdpub .pub-section-head .pub-sub{margin-top:16px;max-width:560px}
@@ -93,14 +94,14 @@ export const CSS = `
 [data-theme="dark"] .wdpub .pub-header.is-scrolled .pub-cta{background:#F4F4F1;color:#0A0A0A;border-color:#F4F4F1}
 .wdpub .pub-wordmark{font-weight:600;font-size:17px;letter-spacing:-.01em;white-space:nowrap}
 .wdpub .pub-prompt{max-width:682px;margin:40px auto 0;background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 40px rgba(10,10,10,.07);padding:18px;display:flex;align-items:flex-end;gap:14px;text-align:start}
-.wdpub .pub-prompt input{flex:1;min-width:0;border:0;background:transparent;font-family:inherit;font-size:16px;color:var(--ink);outline:none;padding:8px 4px}
+.wdpub .pub-prompt input{flex:1;min-width:0;padding-inline-end:6px;text-overflow:ellipsis;border:0;background:transparent;font-family:inherit;font-size:16px;color:var(--ink);outline:none;padding:8px 4px}
 .wdpub .pub-prompt input::placeholder{color:var(--muted)}
 .wdpub .pub-send{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--blue);color:#fff;display:grid;place-items:center;cursor:pointer;transition:transform .2s,background .2s}
 .wdpub .pub-send:hover{transform:translateY(-1px)}
 .wdpub .pub-footer-link{color:var(--muted);font-size:14px;line-height:2.15;display:block;transition:color .2s}
 .wdpub .pub-footer-link:hover{color:var(--ink)}
 @media (max-width:1020px){.wdpub .pub-desktop-nav{display:none!important}.wdpub .pub-mobile-btn{display:grid!important}.wdpub .pub-grid3{grid-template-columns:1fr 1fr}}
-@media (max-width:680px){.wdpub .pub-grid3{grid-template-columns:minmax(0,1fr)}.wdpub .pub-section{padding-block:24px 72px}.wdpub .pub-section-head{flex-direction:column;align-items:flex-start}.wdpub .pub-caption{flex-direction:column;gap:4px}.wdpub .pub-header .pub-signin{display:none}}
+@media (max-width:680px){.wdpub .pub-prompt{flex-wrap:wrap}.wdpub .pub-prompt label{flex-basis:100%}.wdpub .pub-grid3{grid-template-columns:minmax(0,1fr)}.wdpub .pub-section{padding-block:24px 72px}.wdpub .pub-section-head{flex-direction:column;align-items:flex-start}.wdpub .pub-caption{flex-direction:column;gap:4px}.wdpub .pub-header .pub-signin{display:none}}
 `;
 
 export function useLang(): Lang {
@@ -311,7 +312,7 @@ export function ClosingCta() {
           <label htmlFor="pub-cta-email" style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)", whiteSpace: "nowrap" }}>{ar ? "البريد الإلكتروني" : "Email"}</label>
           <input
             id="pub-cta-email" name="email" type="email" required autoComplete="email"
-            placeholder={ar ? "name@example.com — أدخل بريدك الإلكتروني" : "name@example.com"}
+            placeholder="name@example.com"
           />
           <button type="submit" className="pub-send" aria-label={t.create}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: ar ? "scaleX(-1)" : undefined }}>
