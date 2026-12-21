@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { createHash } from 'node:crypto';
 import { Request } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { IS_PUBLIC_KEY } from './public.decorator';
@@ -21,14 +22,170 @@ export type AuthenticatedRequest = Request & {
   user?: AccessTokenPayload;
 };
 
+type CachedMembership = {
+  id: string;
+  role: OrgRole;
+  status: string;
+  isTemplateAdmin: boolean;
+};
+
+type CachedSessionMembership = {
+  sessionId: string;
+  lastSeenAtMs: number;
+  membership: CachedMembership;
+  /** Epoch ms after which the entry must be re-read from the DB. */
+  freshUntilMs: number;
+};
+
+const DEFAULT_CACHE_TTL_MS = 5_000;
+const MAX_CACHE_TTL_MS = 30_000;
+const MAX_CACHE_ENTRIES = 5_000;
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  /**
+   * Short-TTL cache of the session+membership DB lookup only.
+   *
+   * Every request still runs full JWT verification (signature + expiry)
+   * BEFORE the cache is consulted, so an expired or forged token is never
+   * served from cache. What is cached is "this exact token's session was
+   * live and this membership was ACTIVE with this role", keyed by
+   * sha256(token) + sub + org_id (+ membershipId when present), so an
+   * entry can never answer for another user, tenant, or token — including
+   * the previous token inside the rotation-grace window, which hashes
+   * differently and gets its own entry.
+   *
+   * Trade-off, bounded by the TTL (default 5s, env
+   * AUTH_GUARD_CACHE_TTL_MS, clamped 0..30s; 0 disables): a session
+   * revocation/expiry, membership deactivation, or role change can take up to
+   * one TTL to bite on already-issued tokens. Failures are never cached.
+   * Callers that revoke in-process can drop entries immediately via
+   * invalidateSessionCache().
+   */
+  private readonly cache = new Map<string, CachedSessionMembership>();
+  private readonly inFlight = new Map<string, Promise<CachedSessionMembership>>();
+  private readonly cacheTtlMs: number;
+
   constructor(
     private readonly config: ConfigService,
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
     @Optional() private readonly integrationKeys?: IntegrationKeysService,
-  ) {}
+  ) {
+    const configured = Number(
+      this.config.get<string>('AUTH_GUARD_CACHE_TTL_MS') ??
+        process.env.AUTH_GUARD_CACHE_TTL_MS,
+    );
+    this.cacheTtlMs = Number.isFinite(configured) && configured >= 0
+      ? Math.min(configured, MAX_CACHE_TTL_MS)
+      : DEFAULT_CACHE_TTL_MS;
+  }
+
+  /**
+   * Drop cached session/membership entries, e.g. right after an
+   * in-process logout/revoke/role change. With no selector, clears all.
+   */
+  invalidateSessionCache(selector: { sub?: string; orgId?: string; jti?: string } = {}): void {
+    if (!selector.sub && !selector.orgId && !selector.jti) {
+      this.cache.clear();
+      return;
+    }
+    for (const [key, entry] of this.cache) {
+      const [, sub, orgId] = key.split(':');
+      if (selector.sub && sub !== selector.sub) continue;
+      if (selector.orgId && orgId !== selector.orgId) continue;
+      if (selector.jti && entry.sessionId !== selector.jti) continue;
+      this.cache.delete(key);
+    }
+  }
+
+  private cacheKey(tokenHash: string, payload: AccessTokenPayload): string {
+    return [tokenHash, payload.sub, payload.org_id, payload.membershipId ?? ''].join(':');
+  }
+
+  private async loadSessionMembership(
+    token: string,
+    payload: AccessTokenPayload,
+  ): Promise<CachedSessionMembership> {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const key = this.cacheKey(tokenHash, payload);
+
+    if (this.cacheTtlMs > 0) {
+      const cached = this.cache.get(key);
+      if (cached && cached.freshUntilMs > Date.now()) return cached;
+      if (cached) this.cache.delete(key);
+      // Coalesce parallel bursts (presence + autosave + polling from
+      // several tabs) into one DB round-trip per token.
+      const pending = this.inFlight.get(key);
+      if (pending) return pending;
+    }
+
+    const load = (async (): Promise<CachedSessionMembership> => {
+      // Verify session + membership in parallel (was 2 sequential DB trips
+      // on every request). The previous access token is accepted inside the
+      // 60s rotation-grace window so parallel tabs don't 401 after a refresh.
+      const [session, membership] = await Promise.all([
+        this.prisma.session.findFirst({
+          where: {
+            id: payload.jti,
+            userId: payload.sub,
+            orgId: payload.org_id,
+            revokedAt: null,
+            OR: [
+              { tokenHash, expiresAt: { gt: new Date() } },
+              { prevTokenHash: tokenHash, prevTokenGraceUntil: { gt: new Date() } },
+            ],
+          },
+          select: { id: true, lastSeenAt: true },
+        }),
+        this.prisma.organizationMembership.findFirst({
+          where: {
+            userId: payload.sub,
+            organizationId: payload.org_id,
+            status: 'ACTIVE',
+            ...(payload.membershipId ? { id: payload.membershipId } : {}),
+          },
+          select: { id: true, role: true, status: true, isTemplateAdmin: true },
+        }),
+      ]);
+      if (!session) throw new UnauthorizedException('Session is no longer valid');
+      if (!membership) throw new UnauthorizedException('Organization membership is no longer active');
+
+      const entry: CachedSessionMembership = {
+        sessionId: session.id,
+        lastSeenAtMs: new Date(session.lastSeenAt).getTime(),
+        membership: {
+          id: membership.id,
+          role: membership.role,
+          status: membership.status,
+          isTemplateAdmin: membership.isTemplateAdmin,
+        },
+        freshUntilMs: Date.now() + this.cacheTtlMs,
+      };
+      if (this.cacheTtlMs > 0) {
+        if (this.cache.size >= MAX_CACHE_ENTRIES) {
+          // Evict oldest-inserted entries; expired ones go first is not
+          // worth a scan on the hot path at this size.
+          for (const oldest of this.cache.keys()) {
+            this.cache.delete(oldest);
+            if (this.cache.size < MAX_CACHE_ENTRIES) break;
+          }
+        }
+        this.cache.set(key, entry);
+      }
+      return entry;
+    })();
+
+    if (this.cacheTtlMs > 0) {
+      this.inFlight.set(key, load);
+      void load
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.inFlight.get(key) === load) this.inFlight.delete(key);
+        });
+    }
+    return load;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -68,39 +225,12 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Token is missing tenant claims');
       }
       
-      // Verify session + membership in parallel (was 2 sequential DB trips
-      // on every request). The previous access token is accepted inside the
-      // 60s rotation-grace window so parallel tabs don't 401 after a refresh.
-      const tokenHash = require('node:crypto').createHash('sha256').update(token).digest('hex');
-      const [session, membership] = await Promise.all([
-        this.prisma.session.findFirst({
-          where: {
-            id: payload.jti,
-            userId: payload.sub,
-            orgId: payload.org_id,
-            revokedAt: null,
-            OR: [
-              { tokenHash, expiresAt: { gt: new Date() } },
-              { prevTokenHash: tokenHash, prevTokenGraceUntil: { gt: new Date() } },
-            ],
-          },
-          select: { id: true, lastSeenAt: true },
-        }),
-        this.prisma.organizationMembership.findFirst({
-          where: {
-            userId: payload.sub,
-            organizationId: payload.org_id,
-            status: 'ACTIVE',
-            ...(payload.membershipId ? { id: payload.membershipId } : {}),
-          },
-          select: { id: true, role: true, status: true, isTemplateAdmin: true },
-        }),
-      ]);
-      if (!session) throw new UnauthorizedException('Session is no longer valid');
-      if (!membership) throw new UnauthorizedException('Organization membership is no longer active');
+      const entry = await this.loadSessionMembership(token, payload);
+      const { sessionId, membership } = entry;
 
       // Organization role is owned by OrganizationMembership. Refresh the
-      // derived JWT claim so role changes take effect without stale sessions.
+      // derived JWT claim so role changes take effect without stale sessions
+      // (within one cache TTL when the lookup above was cached).
       request.user = {
         ...payload,
         role: membership.role,
@@ -111,8 +241,11 @@ export class JwtAuthGuard implements CanActivate {
 
       // Throttle lastSeenAt writes: at most once a minute per session
       // (was a DB write on EVERY authenticated request).
-      if (Date.now() - new Date(session.lastSeenAt).getTime() > 60_000) {
-        void this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+      if (Date.now() - entry.lastSeenAtMs > 60_000) {
+        // Mark before writing so parallel/cached requests in this TTL
+        // window do not each fire the same update.
+        entry.lastSeenAtMs = Date.now();
+        void this.prisma.session.update({ where: { id: sessionId }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
       }
       return true;
     } catch (error) {

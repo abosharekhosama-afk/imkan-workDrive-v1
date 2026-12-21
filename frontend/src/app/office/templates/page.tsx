@@ -14,6 +14,7 @@ import { useLocale } from "@/components/locale-provider";
 import { createOfficeDocument, saveOfficeDocument, type OfficeType } from "@/lib/api/office";
 import { deleteTemplate, listTemplates, saveFileAsTemplate, useTemplate, type TemplateLibrary, type TemplateRecord } from "@/lib/api/templates";
 import { STARTER_TEMPLATES, TEMPLATE_CATEGORIES, filterTemplates, templatePreviewLines, type StarterTemplate, type TemplateApp, type TemplateCategoryId } from "@/office/templates/starter-templates";
+import { emitGlobalToast } from "@/lib/global-toast";
 
 const APP_LABEL: Record<TemplateApp, { ar: string; en: string; mark: string; color: string }> = {
   WRITER: { ar: "Writer", en: "Writer", mark: "W", color: "#2c66dd" },
@@ -76,6 +77,16 @@ function TemplatesGallery() {
     [app, category, query, ar],
   );
 
+  // Creation/action failures must be visible wherever the user is scrolled:
+  // the top banner alone is off-screen from the team-template grid, so also
+  // raise the global toast.
+  const reportError = useCallback((e: unknown, fallbackEn: string, fallbackAr: string) => {
+    const text = e instanceof Error && e.message ? e.message : t(fallbackEn, fallbackAr);
+    setError(text);
+    emitGlobalToast({ message: text, tone: "error" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ar]);
+
   const loadTeam = useCallback(async () => {
     setTeamLoading(true); setTeamError("");
     try {
@@ -98,7 +109,7 @@ function TemplatesGallery() {
       await saveOfficeDocument(created.fileId, content, created.revision);
       router.push(editorRoute(template.app, created.fileId));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Unable to create from this template.", "تعذر الإنشاء من هذا القالب."));
+      reportError(e, "Unable to create from this template.", "تعذر الإنشاء من هذا القالب.");
       setBusy("");
     }
   };
@@ -111,7 +122,7 @@ function TemplatesGallery() {
       if (type) router.push(editorRoute(type, created.file_id));
       else router.push(`/files?query=${encodeURIComponent(created.name)}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Unable to use this template.", "تعذر استخدام هذا القالب."));
+      reportError(e, "Unable to use this template.", "تعذر استخدام هذا القالب.");
       setBusy("");
     }
   };
@@ -124,7 +135,7 @@ function TemplatesGallery() {
       setMessage(t(`Deleted “${template.name}”.`, `تم حذف «${template.name}».`));
       await loadTeam();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Unable to delete this template.", "تعذر حذف هذا القالب."));
+      reportError(e, "Unable to delete this template.", "تعذر حذف هذا القالب.");
     } finally { setBusy(""); }
   };
 
@@ -137,7 +148,7 @@ function TemplatesGallery() {
       setTeamLibrary(saveLibrary);
       await loadTeam();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Unable to save as template.", "تعذر الحفظ كقالب."));
+      reportError(e, "Unable to save as template.", "تعذر الحفظ كقالب.");
     } finally { setBusy(""); }
   };
 
@@ -280,7 +291,7 @@ function TemplatesGallery() {
           {teamLoading
             ? <TemplatesSkeleton cards={3} />
             : teamError
-              ? <div className="tpl-card" style={{ fontSize: 13 }}>{teamError} <button type="button" className="tpl-ghost" onClick={() => void loadTeam()}>{t("Retry", "إعادة المحاولة")}</button></div>
+              ? <div className="tpl-card" role="alert" style={{ fontSize: 13, borderColor: "#fca5a5" }}>{teamError} <button type="button" className="tpl-ghost" onClick={() => void loadTeam()}>{t("Retry", "إعادة المحاولة")}</button></div>
               : teamTemplates.length === 0
                 ? <div className="tpl-card" style={{ fontSize: 13 }}>{t("No team templates yet. Open a document and save it as a template, or manage templates in Files.", "لا قوالب فريق بعد. افتح مستندًا واحفظه كقالب، أو أدر القوالب من الملفات.")}</div>
                 : <div className="tpl-grid">

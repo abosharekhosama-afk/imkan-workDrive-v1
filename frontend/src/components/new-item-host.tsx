@@ -11,6 +11,7 @@ import { createTeamFolder } from "../lib/api/team-folders";
 import { createOfficeDocument, type OfficeType } from "../lib/api/office";
 import { getTemplate, listTemplates, listTemplateCategories, useTemplate, type TemplateLibrary, type TemplatePreview, type TemplateRecord } from "../lib/api/templates";
 import { TemplatePreview as TemplatePreviewPane } from "./templates/template-preview";
+import { emitGlobalToast } from "../lib/global-toast";
 
 export type NewItemKind = "doc" | "sheet" | "slide" | "link" | "code";
 type Detail = { kind: NewItemKind; folderId: string | null };
@@ -84,7 +85,10 @@ export function NewItemHost() {
       window.removeEventListener("workdrive:template-picker", onTemplatePicker);
       window.removeEventListener("workdrive:new-file", onNewFile);
     };
-  }, []);
+    // Re-register when locale changes so creation toasts/errors and the
+    // default document name use the current language, not the first one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ar]);
 
   const createOfficeItem = async (kind: "doc" | "sheet" | "slide", folderId: string | null) => {
     const typeMap: Record<typeof kind, OfficeType> = { doc: "WRITER", sheet: "SHEET", slide: "SHOW" };
@@ -92,15 +96,32 @@ export function NewItemHost() {
     const type = typeMap[kind];
     setBusy(true);
     setError("");
+    // This path has no modal of its own: without a toast, creation (and
+    // especially its failure) was completely silent — the New menu just
+    // closed and nothing visibly happened.
+    emitGlobalToast({
+      message: `Creating ${LABELS[kind].en.toLowerCase()}…`,
+      messageAr: `جارٍ إنشاء ${LABELS[kind].ar}…`,
+      tone: "info",
+      duration: 6000,
+    });
     try {
       const fields = await requestCreateDataTemplate(folderId);
       if (!fields) return;
-      const result = await createOfficeDocument({ name: DEFINITIONS[kind].defaultName, type, folderId });
+      const result = await createOfficeDocument({ name: ar ? LABELS[kind].ar : DEFINITIONS[kind].defaultName, type, folderId });
+      if (!result?.fileId) throw new Error(ar ? "تعذر إنشاء المستند: لم يُرجع الخادم معرف الملف." : "Unable to create the document: the server did not return a file id.");
       window.dispatchEvent(new Event("workdrive:content-changed"));
       // Open in the primary custom IMKAN editor.
       router.push(`/office/${kindMap[kind]}/${encodeURIComponent(result.fileId)}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : (ar ? "تعذر إنشاء المستند." : "Unable to create the document."));
+      const message = e instanceof Error && e.message ? e.message : (ar ? "تعذر إنشاء المستند." : "Unable to create the document.");
+      setError(message);
+      emitGlobalToast({
+        message: `Unable to create the document. ${message}`,
+        messageAr: `تعذر إنشاء المستند. ${message}`,
+        tone: "error",
+        duration: 8000,
+      });
     } finally {
       setBusy(false);
     }

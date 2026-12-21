@@ -54,10 +54,11 @@ import type { MacroStep } from '@/office/sheet/model';
 const SheetMacrosPanel = dynamic(() => import('@/office/sheet/panels/sheet-macros-panel').then(m => m.SheetMacrosPanel), { ssr: false });
 const AiAssistantPanel = dynamic(() => import('@/office/shared/ai-assistant-panel').then(m => m.AiAssistantPanel), { ssr: false });
 import { addChart, deleteChart, updateChart } from '@/office/sheet/charts';
-import { downloadOfficeExport, exportOfficeFile } from '@/lib/api/office-conversion';
+import { downloadOfficeFile } from '@/lib/api/office-conversion';
 import { buildPivot, deletePivotTable, updateTable } from '@/office/sheet/table-pivot';
 import { cacheOfficeSnapshot, readOfficeSnapshot, queueDocumentChange, offlineQueueCount, installOfflineSync, clearOfflineConflict, readOfflineConflict, prepareOfflineConflict, rebaseOfflineQueue, discardOfflineQueue } from '@/office/offline';
 import { extractRangeData, type RangeCellData, type PasteMode } from '@/office/sheet/clipboard/paste-special-logic';
+import { OFFICE_AUTOMATION_TICK_MS, OFFICE_PRESENCE_HEARTBEAT_MS, OFFICE_PRESENCE_POLL_MS, isOfficeSyncErrorText, officeSyncStatusText } from '@/office/office-sync-logic';
 import { findTableAtCell } from '@/office/sheet/tables/table-logic';
 import { findPivotAtCell, refreshPivotToSheet } from '@/office/sheet/pivot/pivot-render-logic';
 import { applyTextToColumns, deleteTableById, pasteSpecialWorkbook, removeDuplicates, setCellNote, sortTableWorkbook, updatePivot } from '@/office/sheet/data/sheet-data-commands';
@@ -225,7 +226,7 @@ export default function SheetPage() {
     return () => { alive = false; if (timer.current) clearTimeout(timer.current); if (session.current) closeOfficeSession(session.current).catch(() => {}); };
   }, [fileId]);
 
-  useEffect(() => installOfflineSync(fileId,()=>session.current||undefined,{onOnline:()=>{setError(''); void import('@/office/collaboration-v2').then(({flushOfficeQueue})=>flushOfficeQueue(fileId,session.current||undefined,r=>setRevision(r),async e=>{if(e?.status===409){const c=await prepareOfflineConflict(fileId,'SHEET',e?.code||'OFFICE_OPERATION_CONFLICT');setConflict(c);if(c)setError(t('Sync conflict: choose how to reconcile your work.','تعارض في المزامنة: اختر طريقة المصالحة.'));}else setError(t('Sync failed; retrying when connection returns.','فشلت المزامنة؛ ستتم إعادة المحاولة عند عودة الاتصال.'));})).catch(()=>{})},onOffline:()=>setError(t('Offline. Changes will sync automatically.','أنت غير متصل. ستتم مزامنة التغييرات تلقائيًا.'))}),[fileId]);
+  useEffect(() => installOfflineSync(fileId,()=>session.current||undefined,{onOnline:()=>{ void import('@/office/collaboration-v2').then(({flushOfficeQueue})=>flushOfficeQueue(fileId,session.current||undefined,r=>setRevision(r),async e=>{if(e?.status===409){const c=await prepareOfflineConflict(fileId,'SHEET',e?.code||'OFFICE_OPERATION_CONFLICT');setConflict(c);if(c)setError(t('Sync conflict: choose how to reconcile your work.','تعارض في المزامنة: اختر طريقة المصالحة.'));}else setError(officeSyncStatusText(ar,{online:true,queueCount:offlineQueueCount(fileId),failed:true}));},()=>{setSaved(true);setSaving(false);setError(prev=>isOfficeSyncErrorText(prev)?'':prev);},{force:true})).catch(()=>{})},onOffline:()=>setError(officeSyncStatusText(ar,{online:false,queueCount:offlineQueueCount(fileId)}))}),[fileId,ar]);
 
   useEffect(() => {
     if (!session.current) return;
@@ -233,8 +234,8 @@ export default function SheetPage() {
     return () => clearInterval(i);
   }, [doc]);
 
-  useEffect(() => { if (!session.current) return; const beat=()=>heartbeatOfficePresence(session.current!,{status:document.hidden?'IDLE':'ACTIVE',cursor:{sheetId:doc?.activeSheet,cell:selected},selection:{sheetId:doc?.activeSheet,start:anchor,end:selected}}).catch(()=>{}); beat(); const timer=setInterval(beat,2500); const vis=()=>beat(); document.addEventListener('visibilitychange',vis); return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',vis)}; }, [doc?.activeSheet,selected,anchor]);
-  useEffect(() => { if (!fileId || !session.current) return; let dead=false; const refresh=()=>getOfficePresence(fileId).then(x=>{if(!dead)setPresence(x)}).catch(()=>{}); refresh(); const timer=setInterval(refresh,4000); const controller=new AbortController(); streamOfficeEvents(fileId,e=>{ if(e.type==='presence-cursor' && e.sessionId!==session.current){ setPresence(prev=>prev.map(x=>x.sessionId===e.sessionId?{...x,cursor:e.cursor,selection:e.selection,status:(e.status as any)||x.status}:x)); } if(e.type==='document-saved' && e.sessionId!==session.current && e.revision){ setRemoteRevision(e.revision); if(saved && !saving){ openOfficeDocument(fileId).then(r=>{ if(dead)return; const w=r.content as Workbook; if(w?.type==='SHEET'){ref.current=w;setDoc(w);setRevision(r.revision);setRemoteRevision(null);setSaved(true);} }).catch(()=>{}); } } },controller.signal).catch(()=>{}); return()=>{dead=true;clearInterval(timer);controller.abort()}; }, [fileId, saved, saving, sessionReady]);
+  useEffect(() => { if (!session.current) return; let idleBeatSent=false; const beat=()=>{ if(document.hidden){ if(idleBeatSent)return; idleBeatSent=true; } else idleBeatSent=false; heartbeatOfficePresence(session.current!,{status:document.hidden?'IDLE':'ACTIVE',cursor:{sheetId:doc?.activeSheet,cell:selected},selection:{sheetId:doc?.activeSheet,start:anchor,end:selected}}).catch(()=>{}); }; beat(); const timer=setInterval(beat,OFFICE_PRESENCE_HEARTBEAT_MS); const vis=()=>beat(); document.addEventListener('visibilitychange',vis); return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',vis)}; }, [doc?.activeSheet,selected,anchor,sessionReady]);
+  useEffect(() => { if (!fileId || !session.current) return; let dead=false; let idlePollSent=false; const refresh=()=>{ if(document.hidden){ if(idlePollSent)return; idlePollSent=true; } else idlePollSent=false; getOfficePresence(fileId).then(x=>{if(!dead)setPresence(x)}).catch(()=>{}); }; refresh(); const timer=setInterval(refresh,OFFICE_PRESENCE_POLL_MS); const visPoll=()=>{ if(!document.hidden)refresh(); }; document.addEventListener('visibilitychange',visPoll); const controller=new AbortController(); streamOfficeEvents(fileId,e=>{ if(e.type==='presence-cursor' && e.sessionId!==session.current){ setPresence(prev=>prev.map(x=>x.sessionId===e.sessionId?{...x,cursor:e.cursor,selection:e.selection,status:(e.status as any)||x.status}:x)); } if(e.type==='document-saved' && e.sessionId!==session.current && e.revision){ setRemoteRevision(e.revision); if(saved && !saving){ openOfficeDocument(fileId).then(r=>{ if(dead)return; const w=r.content as Workbook; if(w?.type==='SHEET'){ref.current=w;setDoc(w);setRevision(r.revision);setRemoteRevision(null);setSaved(true);} }).catch(()=>{}); } } },controller.signal).catch(()=>{}); return()=>{dead=true;clearInterval(timer);document.removeEventListener('visibilitychange',visPoll);controller.abort()}; }, [fileId, saved, saving, sessionReady]);
 
   const automationBusy = useRef(false);
   const applyAutomationDoc = (automation: OfficeAutomation) => {
@@ -256,8 +257,9 @@ export default function SheetPage() {
     } catch {} finally { automationBusy.current = false; }
   };
   useEffect(() => {
-    // Scheduled-rule due-check on open + every 30s (no server scheduler).
+    // Scheduled-rule due-check on open + every 60s, paused while hidden (no server scheduler).
     const tick = async () => {
+      if (document.hidden) return;
       const current = ref.current;
       if (!current || automationBusy.current) return;
       automationBusy.current = true;
@@ -272,21 +274,20 @@ export default function SheetPage() {
       } catch {} finally { automationBusy.current = false; }
     };
     const first = window.setTimeout(() => void tick(), 1500);
-    const id = window.setInterval(() => void tick(), 30000);
+    const id = window.setInterval(() => void tick(), OFFICE_AUTOMATION_TICK_MS);
     return () => { window.clearTimeout(first); window.clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId]);
 
-  const persist = async (w: Workbook) => {
+  const persist = async (w: Workbook, force = false) => {
     if (!doc) return;
-    setSaving(true); setSaved(false);
     const op = queueDocumentChange(fileId,'SHEET',revision,ref.current ?? doc,w);
     cacheOfficeSnapshot(fileId,'SHEET',revision,w);
-    if (!op) { setSaving(false); setSaved(offlineQueueCount(fileId)===0); return; }
+    if (!op && offlineQueueCount(fileId)===0) { setSaving(false); setSaved(true); setError(prev=>isOfficeSyncErrorText(prev)?'':prev); return; }
+    setSaving(true); setSaved(false);
     try {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) { setError(t('Offline. Changes are stored locally and will sync when you reconnect.','أنت غير متصل. تم حفظ التغييرات محليًا وستتم مزامنتها عند عودة الاتصال.')); setSaving(false); return; }
       const { flushOfficeQueue } = await import('@/office/collaboration-v2');
-      await flushOfficeQueue(fileId,session.current||undefined,r=>{setRevision(r);cacheOfficeSnapshot(fileId,'SHEET',r,w);},e=>{if(e?.status===409){void prepareOfflineConflict(fileId,'SHEET',e?.code||'OFFICE_OPERATION_CONFLICT').then(c=>{setConflict(c);if(c)setError(t('Sync conflict: choose how to reconcile your work.','تعارض في المزامنة: اختر طريقة المصالحة.'));});}else setError(t('Sync failed; local work is preserved.','فشلت المزامنة؛ تم الاحتفاظ بعملك محليًا.'));});
+      await flushOfficeQueue(fileId,session.current||undefined,r=>{setRevision(r);cacheOfficeSnapshot(fileId,'SHEET',r,w);},e=>{setSaved(false);if(e?.status===409){void prepareOfflineConflict(fileId,'SHEET',e?.code||'OFFICE_OPERATION_CONFLICT').then(c=>{setConflict(c);if(c)setError(t('Sync conflict: choose how to reconcile your work.','تعارض في المزامنة: اختر طريقة المصالحة.'));});}else setError(officeSyncStatusText(ar,{online:typeof navigator==='undefined'?true:navigator.onLine,queueCount:offlineQueueCount(fileId),failed:true}));},()=>{setSaved(true);setError(prev=>isOfficeSyncErrorText(prev)?'':prev);},{force});
       setSaved(offlineQueueCount(fileId)===0);
       const previous = ref.current;
       if (!previous || JSON.stringify({ ...previous, automation: undefined }) !== JSON.stringify({ ...w, automation: undefined })) void fireSheetRules('on-save');
@@ -326,20 +327,23 @@ export default function SheetPage() {
   };
   const saveNow = async () => {
     if (timer.current) clearTimeout(timer.current);
-    if (ref.current) await persist(ref.current);
+    if (ref.current) await persist(ref.current, true);
     try {
       const { flushOfficeQueue } = await import('@/office/collaboration-v2');
-      await flushOfficeQueue(fileId, session.current || undefined, r => setRevision(r));
+      await flushOfficeQueue(fileId, session.current || undefined, r => setRevision(r),
+        () => setError(officeSyncStatusText(ar,{online:typeof navigator==='undefined'?true:navigator.onLine,queueCount:offlineQueueCount(fileId),failed:true})),
+        () => { setSaved(true); setError(prev=>isOfficeSyncErrorText(prev)?'':prev); }, { force: true });
       setSaved(offlineQueueCount(fileId) === 0);
+      if (offlineQueueCount(fileId) === 0) setError(prev=>isOfficeSyncErrorText(prev)?'':prev);
     } catch (e: any) {
-      setError(e?.message || t('Save failed', 'فشل الحفظ'));
+      setSaved(false);
+      setError(officeSyncStatusText(ar,{online:typeof navigator==='undefined'?true:navigator.onLine,queueCount:offlineQueueCount(fileId),failed:true}));
     }
   };
 
   const exportAs = async (format: 'xlsx' | 'csv' | 'ods') => {
     try {
-      const result = await exportOfficeFile(fileId, format);
-      downloadOfficeExport(result);
+      await downloadOfficeFile(fileId, format);
     } catch (e: any) {
       setError(e?.message || t('Export failed', 'فشل التصدير'));
     }
@@ -1074,7 +1078,7 @@ export default function SheetPage() {
       app="sheet"
       ar={ar}
       title={doc.title}
-      saveLabel={saving ? t('Saving…', 'جارٍ الحفظ…') : saved ? t('Saved', 'تم الحفظ') : t('Unsaved changes', 'تغييرات غير محفوظة')}
+      saveLabel={saving ? t('Saving…', 'جارٍ الحفظ…') : saved && offlineQueueCount(fileId)===0 ? t('Saved', 'تم الحفظ') : officeSyncStatusText(ar,{online:typeof navigator==='undefined'?true:navigator.onLine,queueCount:offlineQueueCount(fileId),failed:Boolean(error)&&isOfficeSyncErrorText(error)})}
       presence={<OfficePresenceView items={presence} ar={ar} />}
       titleBarExtra={<OfficeSignApprovalBar fileId={fileId} ar={ar} app="sheet" />}
       menus={menus}

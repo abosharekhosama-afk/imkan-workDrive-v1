@@ -35,6 +35,7 @@ import { triggerDownload } from "../lib/api/download";
 import { getViewPreferences } from "../lib/api/enterprise";
 import { saveFileAsTemplate } from "../lib/api/templates";
 import { openResourceInNewTab } from "../lib/selection-bar-actions-logic";
+import { officeEditorHref } from "../lib/office-editor-route";
 import type { ShareLaunchMode } from "../lib/share-launch-logic";
 import { useRouter } from "next/navigation";
 import { ConfirmActionModal } from "./confirm-action-modal";
@@ -117,6 +118,12 @@ export function FilePreviewModal({
   const activeTarget = target;
   const resolvedMime = target ? resolveMimeType(target.mimeType ?? "", target.name) : "";
   const category = target ? getPreviewMimeCategory(resolvedMime, target.name) : "unsupported";
+  // IMKAN Writer/Sheet/Show is the editor (Univer disabled by owner decision, code retained).
+  // Native IMKAN Office files (imkan.writer/sheet/show mimes, often no
+  // office extension) preview as "unsupported" — they still get a direct
+  // Open in Office action routing to the matching editor.
+  const officeHref = target ? officeEditorHref({ fileId: target.id, fileName: target.name, mimeType: resolvedMime }) : null;
+  const openInOfficeLabel = locale === "ar" ? "فتح في Office" : "Open in Office";
   const { url, info, loading, error: urlError, epoch, refresh } = usePreviewUrl(open && activeTarget ? activeTarget.id : null);
   const effectiveSize = info?.size ?? activeTarget?.size ?? 0;
   const effectiveMime = info?.mime_type ?? resolvedMime;
@@ -227,11 +234,6 @@ export function FilePreviewModal({
     setPanel((current) => current === next ? null : next);
   }, []);
 
-  const openWith = useCallback((kind: "writer" | "sheet" | "show") => {
-    if (!activeTarget) return;
-    // IMKAN Writer/Sheet/Show is the editor (Univer disabled by owner decision, code retained).
-    router.push(`/office/${kind}/${encodeURIComponent(activeTarget.id)}`);
-  }, [activeTarget, router]);
 
   // Binary/unrenderable payloads: elegant card with a prominent download CTA.
   const renderableViewers: Record<string, boolean> = {
@@ -257,6 +259,7 @@ export function FilePreviewModal({
           <div className="zoho-unsupported-icon" aria-hidden>⚠️</div>
           <h3>{activeTarget.name}</h3>
           <p>{label("preview.error")}</p>
+          {officeHref ? <button type="button" className="zoho-btn zoho-btn-primary" onClick={() => router.push(officeHref)}>{openInOfficeLabel}</button> : null}
           <button type="button" className="zoho-btn" onClick={() => void refresh()}>{label("preview.retry")}</button>
         </div>
       );
@@ -274,7 +277,13 @@ export function FilePreviewModal({
           <div className="zoho-unsupported-icon" aria-hidden>📦</div>
           <h3>{activeTarget.name}</h3>
           <p>{extension} · {formatBytes(effectiveSize)}</p>
-          <button type="button" className="zoho-btn zoho-btn-primary" onClick={() => void handleDownload()}>
+          {officeHref ? (
+            <>
+              <p>{locale === "ar" ? "المعاينة غير متاحة لهذا الملف، لكن يمكنك فتحه في محرر Office." : "Preview is unavailable for this file, but you can open it in the Office editor."}</p>
+              <button type="button" className="zoho-btn zoho-btn-primary" onClick={() => router.push(officeHref)}>{openInOfficeLabel}</button>
+            </>
+          ) : null}
+          <button type="button" className={officeHref ? "zoho-btn" : "zoho-btn zoho-btn-primary"} onClick={() => void handleDownload()}>
             {label("preview.downloadToView")}
           </button>
         </div>
@@ -293,7 +302,7 @@ export function FilePreviewModal({
         if (getLanguageFromMime(effectiveMime, activeTarget.name) === "markdown") return <MarkdownViewer url={url} fileName={activeTarget.name} />;
         return <CodeViewer url={url} mimeType={effectiveMime} fileName={activeTarget.name} />;
       case "office":
-        return <OfficeViewer url={url} fileName={activeTarget.name} onDownload={() => void handleDownload()} />;
+        return <OfficeViewer url={url} fileName={activeTarget.name} onDownload={() => void handleDownload()} onOpenInOffice={officeHref ? () => router.push(officeHref) : undefined} />;
       case "archive":
         return <ArchiveViewer url={url} fileName={activeTarget.name} mimeType={effectiveMime} fileSize={effectiveSize} onDownload={() => void handleDownload()} />;
       default:
@@ -415,14 +424,9 @@ export function FilePreviewModal({
               ]}
             />
           </div>
-          {category === "office" ? (
+          {officeHref ? (
             <div className="zoho-preview-menu-wrap">
-              <button type="button" className="zoho-preview-outline-btn" onClick={() => {
-                const ext = extension.toLowerCase();
-                if (["xls", "xlsx", "ods"].includes(ext)) openWith("sheet");
-                else if (["ppt", "pptx", "odp"].includes(ext)) openWith("show");
-                else openWith("writer");
-              }}>{label("preview.openWith")} <span><Icons.chevD size={13} /></span></button>
+              <button type="button" className="zoho-preview-outline-btn" onClick={() => router.push(officeHref)}>{openInOfficeLabel}</button>
             </div>
           ) : null}
           <button type="button" className="zoho-preview-icon-top" onClick={() => void copyPermalink()} aria-label={label("preview.copyLink")} title={label("preview.copyLink")}><Icons.link size={15} /></button>

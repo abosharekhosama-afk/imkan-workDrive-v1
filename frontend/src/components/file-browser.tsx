@@ -18,13 +18,14 @@ import { bulkTrashFiles, downloadFilesArchive, renameFile, requestDownload, tras
 import { triggerDownload } from "../lib/api/download";
 import { addFavorite, listFavorites, removeFavorite } from "../lib/api/favorites";
 import { currentTenantCacheKey, getWorkspaceBootstrap, invalidateWorkspaceBootstrap } from "../lib/api/bootstrap";
-import { createFilesListCache } from "../lib/files-list-cache-logic";
+import { createFilesListCache, safeSessionStorage } from "../lib/files-list-cache-logic";
 import {
   EMPTY_PAGINATION,
   FILES_INITIAL_PAGE_SIZE,
   FILES_NEXT_PAGE_SIZE,
   appendPageItems,
   firstPageForCache,
+  paginationEndState,
   paginationFromListingPage,
   paginationFromSearchPage,
   shouldLoadMore,
@@ -107,7 +108,12 @@ type CachedListing = {
 // instead of paying the full bootstrap+listing waterfall with a skeleton
 // on every visit. Tenant-keyed (see files-list-cache-logic); mutations call
 // load() without { swr: true }, which always fetches fresh and overwrites.
-const listingCache = createFilesListCache<CachedListing>({ maxAgeMs: 5 * 60_000 });
+const listingCache = createFilesListCache<CachedListing>({
+  maxAgeMs: 5 * 60_000,
+  // Persisted (sessionStorage, tenant-keyed): a reload in the same tab
+  // session renders the last first page instantly and revalidates (SWR).
+  storage: safeSessionStorage(),
+});
 
 export function FileBrowser({
   folderId,
@@ -506,6 +512,12 @@ export function FileBrowser({
       );
       const tenantKey = currentTenantCacheKey();
       const cacheViewKey = routeQuery ? null : `${folderId ?? "root"}|${JSON.stringify(filterOpts)}`;
+      if (!options?.swr) {
+        // Fresh (post-mutation / retry / sort) load: drop cached listings,
+        // persisted included, so pre-mutation rows cannot resurrect on a
+        // later SWR visit if this fetch fails. Success re-caches below.
+        listingCache.invalidate(tenantKey);
+      }
       if (options?.swr && cacheViewKey) {
         const stale = listingCache.get(tenantKey, cacheViewKey);
         if (stale) {
@@ -1476,7 +1488,7 @@ export function FileBrowser({
           onColumns={(next) => { setColumnsState(next); try { window.localStorage.setItem("wd-file-columns", JSON.stringify(next)); } catch { /* ignore quota */ } }}
         />
       )}
-      {!loading && (pagination.hasMore || loadingMore || loadMoreError) ? (
+      {!loading && (pagination.hasMore || loadingMore || loadMoreError || folders.length + files.length > 0) ? (
         <div className="flex w-full max-w-full flex-col items-center gap-2 px-3 py-3">
           {loadingMore ? (
             <div className="flex w-full max-w-full flex-col gap-2" aria-busy="true" aria-label={label("files.loadingMore")}>
@@ -1487,24 +1499,60 @@ export function FileBrowser({
             </div>
           ) : null}
           <div ref={sentinelRef} aria-hidden="true" className="h-1 w-full" />
-          {pagination.hasMore ? (
-            <button
-              type="button"
-              className="imkan-button-secondary min-h-[44px] px-4"
-              disabled={loadingMore}
-              onClick={() => void loadMore()}
-            >
-              {label("files.loadMore")}
-            </button>
-          ) : null}
+          {(() => {
+            const end = paginationEndState({
+              pagination,
+              loadedCount: folders.length + files.length,
+            });
+            if (end.kind === "more") {
+              return (
+                <>
+                  {/* Visible fallback: infinite scroll must never be the
+                      only way to reach the next 15. */}
+                  <button
+                    type="button"
+                    className="imkan-button-secondary min-h-[44px] px-4"
+                    disabled={loadingMore}
+                    onClick={() => void loadMore()}
+                  >
+                    {label("files.loadMore")}
+                  </button>
+                  <span className="text-[12px] text-[color:var(--imkan-color-muted)]" role="status" aria-live="polite">
+                    {end.total !== null
+                      ? label("files.showingOfTotal")
+                          .replace("{loaded}", String(end.loaded))
+                          .replace("{total}", String(end.total))
+                      : label("files.loadedCount").replace("{count}", String(end.loaded))}
+                  </span>
+                </>
+              );
+            }
+            if (end.kind === "incomplete") {
+              return (
+                <>
+                  <span className="text-center text-[12px] text-[color:var(--imkan-color-muted)]" role="status">
+                    {label("files.moreUnavailable")}
+                  </span>
+                  <button type="button" className="imkan-button-secondary min-h-[44px] px-4" onClick={() => void load()}>
+                    {label("feedback.retry")}
+                  </button>
+                </>
+              );
+            }
+            if (end.kind === "all-shown") {
+              return (
+                <span className="text-[12px] text-[color:var(--imkan-color-muted)]" role="status" aria-live="polite">
+                  {label("files.allShown").replace("{count}", String(end.total))}
+                </span>
+              );
+            }
+            return null;
+          })()}
           {loadMoreError ? (
             <button type="button" className="imkan-button-secondary min-h-[44px] px-4" onClick={() => void loadMore()}>
               {label("feedback.retry")}
             </button>
           ) : null}
-          <span className="sr-only" role="status" aria-live="polite">
-            {label("files.loadedCount").replace("{count}", String(folders.length + files.length))}
-          </span>
         </div>
       ) : null}
       </div>

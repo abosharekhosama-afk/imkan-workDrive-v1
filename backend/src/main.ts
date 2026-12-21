@@ -1,9 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import express from 'express';
 import { createRateLimitMiddleware } from './common/rate-limit.middleware';
 import { securityHeadersMiddleware } from './common/security-headers.middleware';
 import { compressionMiddleware } from './common/compression.middleware';
+import { registerBodyParsers } from './common/body-parsers';
 
 async function bootstrap() {
   // Fail fast on weak / missing JWT secret in production
@@ -67,10 +67,10 @@ async function bootstrap() {
   // Rate limiting (auth stricter, bulk download limited, global soft cap)
   http.use(createRateLimitMiddleware());
 
-  // Body parsers — keep a reasonable JSON limit; large file uploads use dedicated multipart routes
-  const jsonLimit = process.env.JSON_BODY_LIMIT || '2mb';
-  http.use(express.json({ limit: jsonLimit }));
-  http.use(express.urlencoded({ limit: jsonLimit, extended: true }));
+  // Body parsers — global JSON limit stays small; /office (document
+  // save/import payloads) gets a route-scoped larger limit. Large file
+  // uploads use dedicated multipart routes. See common/body-parsers.ts.
+  registerBodyParsers(http);
 
     // CORS: prefer explicit allow-list in production
   const corsOriginsEnv = process.env.CORS_ORIGINS || process.env.FRONTEND_ORIGIN || process.env.FRONTEND_URL || '';
@@ -117,7 +117,7 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Requested-With', 'Range', 'Origin'],
-    exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After', 'Content-Range', 'ETag'],
+    exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After', 'Content-Range', 'Content-Disposition', 'ETag'],
     maxAge: 600,
   });
 

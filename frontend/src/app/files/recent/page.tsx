@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "../../../components/locale-provider";
-import { listRecent, type RecentRecord } from "../../../lib/api/recent";
+import { listRecent, recentLocationLabel, type RecentRecord } from "../../../lib/api/recent";
 import { fileIconKind, FileTypeIcon } from "../../../components/file-icon";
 import { formatBytes, resolveItemSize } from "../../../lib/api/quota";
 
@@ -62,9 +62,19 @@ export default function RecentPage() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 md:px-5">
-        {error ? <div className="mt-3 rounded-lg bg-red-50 p-3 text-[12px] text-red-700" role="alert">{error}</div> : null}
+        {error && items.length > 0 ? <div className="mt-3 rounded-lg bg-red-50 p-3 text-[12px] text-red-700" role="alert">{error}</div> : null}
         {loading ? (
           <div className="p-6 text-center text-[13px] text-slate-400">{label("common.loading")}</div>
+        ) : error && items.length === 0 ? (
+          /* Load failure is not an empty list: say so and offer a retry. */
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center" role="alert">
+            <span className="text-[40px] text-red-300" aria-hidden="true">!</span>
+            <h2 className="text-[15px] font-medium text-slate-800">{label("recent.loadFailed")}</h2>
+            <p className="text-[13px] text-slate-500">{error}</p>
+            <button type="button" className="rounded-md bg-[color:var(--wd-primary,#1B66EA)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-90" onClick={() => void load()}>
+              {label("feedback.retry")}
+            </button>
+          </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
             <span className="text-[40px] text-slate-300" aria-hidden="true">◷</span>
@@ -76,9 +86,9 @@ export default function RecentPage() {
             <thead>
               <tr className="border-b border-[color:var(--imkan-color-border)]">
                 <th className="px-3 py-2 text-start text-[12px] font-medium text-slate-500">{label("files.column.name")}</th>
-                <th className="w-[14%] px-3 py-2 text-start text-[12px] font-medium text-slate-500">{label("files.column.size")}</th>
-                <th className="w-[22%] px-3 py-2 text-start text-[12px] font-medium text-slate-500">{label("trash.location")}</th>
-                <th className="w-[22%] px-3 py-2 text-start text-[12px] font-medium text-slate-500">{label("files.recentAccessed")}</th>
+                <th className="hidden w-[14%] px-3 py-2 text-start text-[12px] font-medium text-slate-500 sm:table-cell">{label("files.column.size")}</th>
+                <th className="hidden w-[22%] px-3 py-2 text-start text-[12px] font-medium text-slate-500 md:table-cell">{label("trash.location")}</th>
+                <th className="w-[34%] px-3 py-2 text-start text-[12px] font-medium text-slate-500 sm:w-[22%]">{label("files.recentAccessed")}</th>
                 <th className="w-[12%] px-3 py-2 text-end text-[12px] font-medium text-slate-500">{label("files.actions")}</th>
               </tr>
             </thead>
@@ -97,8 +107,8 @@ export default function RecentPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 truncate text-[13px] text-slate-600">{isFolder ? "—" : formatBytes(resolveItemSize(item) ?? 0)}</td>
-                    <td className="px-3 py-2.5 truncate text-[13px] text-slate-600">{item.location ?? label("files.breadcrumb.root")}</td>
+                    <td className="hidden truncate px-3 py-2.5 text-[13px] text-slate-600 sm:table-cell">{isFolder ? "—" : formatBytes(resolveItemSize(item) ?? 0)}</td>
+                    <td className="hidden truncate px-3 py-2.5 text-[13px] text-slate-600 md:table-cell" title={recentLocationLabel(item.location, label("files.breadcrumb.root"))}>{recentLocationLabel(item.location, label("files.breadcrumb.root"))}</td>
                     <td className="px-3 py-2.5 truncate text-[13px] text-slate-600">{formatDateTime(item.accessedAt)}</td>
                     <td className="px-3 py-2.5 text-end">
                       <Link href={targetHref} className="rounded-md px-2.5 py-1.5 text-[12.5px] text-[color:var(--wd-primary,#1B66EA)] hover:bg-[var(--wd-primary-light,#EEF3FD)]">

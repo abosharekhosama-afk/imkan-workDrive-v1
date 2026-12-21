@@ -1,6 +1,6 @@
-import { apiRequest } from "./client";
+import { apiRequest, ApiError } from "./client";
 import { createTenantBootstrapCache } from "./bootstrap-cache-logic.ts";
-import { tenantCacheKeyFromToken } from "../files-list-cache-logic.ts";
+import { safeSessionStorage, tenantCacheKeyFromToken } from "../files-list-cache-logic.ts";
 import type { FavoriteRecord } from "./favorites";
 import type { FolderRecord, FileRecord } from "./types";
 import type { QuotaOverview } from "./quota";
@@ -51,7 +51,7 @@ type RawBootstrap = {
   generatedAt?: string;
 };
 
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 60_000;
 
 /**
  * Stable per-tenant cache key (JWT sub + org_id claims; see
@@ -104,7 +104,18 @@ function normalize(raw: RawBootstrap): WorkspaceBootstrap {
 const bootstrapCache = createTenantBootstrapCache<WorkspaceBootstrap>({
   ttlMs: CACHE_TTL_MS,
   tenantKey: currentTenantCacheKey,
+  // Persisted (sessionStorage, tenant-keyed) SWR: repeat visits/reloads in
+  // the tab session render from the last bootstrap and revalidate behind
+  // the scenes instead of paying the full waterfall again.
+  storage: safeSessionStorage(),
   load: async () => normalize(await apiRequest<RawBootstrap>("/bootstrap")),
+  onRevalidateError: (error) => {
+    // A dead session must not keep serving the stale payload: drop it so
+    // the next get() fetches for real and the auth gate sees the 401.
+    if (error instanceof ApiError && error.status === 401) {
+      bootstrapCache.invalidate();
+    }
+  },
 });
 
 /** Fetch (or reuse in-flight) the workspace bootstrap payload. */

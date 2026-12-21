@@ -455,3 +455,52 @@ html[data-theme="dark"] .wz-rail-btn.is-active { color: var(--wz-text); }
   .wz-titlebar, .wz-menubar, .wz-toolbar, .wz-rail, .wz-inspector, .wz-statusbar, .wz-skip-link { display: none !important; }
   .wz-canvas { overflow: visible; background: #ffffff; }
 }
+
+/* ── Bidi: Latin text must not reverse inside an RTL Office UI ──────────
+   Blocks/inputs carry dir="auto" where rendered; plaintext makes the
+   first strong character pick the base direction for the rest. */
+.wz-shell [data-writer-block],
+.wz-shell [data-writer-table-cell],
+.wz-shell [contenteditable="true"],
+.wz-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.wz-shell textarea,
+.wz-shell select {
+  unicode-bidi: plaintext;
+}
+
+/* ── Phone ribbons: one scrollable row, secondary groups collapsed ──────
+   Dense Writer/Sheet/Show toolbars keep every control reachable by
+   horizontal scroll instead of wrapping into a tall, squeezed stack.
+   The toolbar child is a single editor component, so the scroll row is
+   that child (and its inner row); secondary chrome (layout label text,
+   spacers, wide selects) collapses under 640px. */
+@media (max-width: 640px) {
+  .wz-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100vw;
+  }
+  .wz-toolbar::-webkit-scrollbar { display: none; }
+  .wz-toolbar > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .wz-toolbar > *::-webkit-scrollbar { display: none; }
+  .wz-toolbar > * > * { flex-wrap: nowrap; }
+  .wz-menubar { flex-wrap: nowrap; max-width: 100vw; }
+  .wz-menubar > * { flex: none; }
+  /* Collapse secondary toolbar chrome on phones. */
+  .wz-toolbar .show-insert-spacer,
+  .wz-toolbar .show-insert-sep { display: none; }
+  .wz-toolbar .show-insert-layout { font-size: 0; }
+  .wz-toolbar .show-insert-layout select { font-size: 12px; max-width: 104px; }
+  .wz-toolbar select { max-width: 88px; }
+  .wz-toolbar button { flex: none; }
+}
