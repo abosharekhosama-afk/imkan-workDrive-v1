@@ -221,7 +221,7 @@ export const PAGES: Record<Lang, PageSet> = { en, ar };
 
 export const UI = {
   en: {
-    products: "Products", solutions: "Solutions", services: "Services", security: "Security", help: "Help",
+    products: "Products", solutions: "Solutions", services: "Services", pricing: "Pricing", security: "Security", help: "Help",
     signIn: "Sign in", create: "Create account", menu: "Menu", close: "Close",
     files: "Files", office: "Office", workflows: "Workflows", admin: "Admin",
     teams: "For teams", operations: "Operations", external: "External sharing", developers: "Developers",
@@ -231,7 +231,7 @@ export const UI = {
     tagline: "Your files, your team, one workspace.",
   },
   ar: {
-    products: "المنتجات", solutions: "الحلول", services: "الخدمات", security: "الأمان", help: "المساعدة",
+    products: "المنتجات", solutions: "الحلول", services: "الخدمات", pricing: "الأسعار", security: "الأمان", help: "المساعدة",
     signIn: "تسجيل الدخول", create: "إنشاء حساب", menu: "القائمة", close: "إغلاق",
     files: "الملفات", office: "المكتب", workflows: "سير العمل", admin: "الإدارة",
     teams: "للفرق", operations: "العمليات", external: "المشاركة الخارجية", developers: "للمطورين",

@@ -1,6 +1,6 @@
 "use client";
 import { useLocale } from "@/components/locale-provider";
-import { gb, usd, type PlanView } from "@/lib/api/billing";
+import { gb, storageGbLabel, usd, type PlanView } from "@/lib/api/billing";
 import type { MessageKey } from "@/i18n";
 
 export function StatusBadge({ status }: { status: string }) {
@@ -34,7 +34,7 @@ export function PlanCards({
             {!plan.isDefaultFree ? <span> {label("pricing.perUserMonth")}</span> : null}
           </p>
           <ul className="wdp-plan-list">
-            <li><b className="wdp-bytes">{plan.storageGb !== null ? `${plan.storageGb.toLocaleString()} GB` : gb(plan.storageBytes)}</b> {label("pricing.storage")}</li>
+            <li><b className="wdp-bytes">{plan.storageGb !== null ? storageGbLabel(plan.storageGb) : gb(plan.storageBytes)}</b> {label("pricing.storage")}</li>
             {plan.minSeats > 1 ? <li>{label("pricing.minSeats").replace("{n}", String(plan.minSeats))}</li> : null}
             {plan.seatsEntitlement ? <li>{plan.seatsEntitlement} {label("billing.seats")}</li> : null}
             {!plan.isDefaultFree ? <li>{label("pricing.trial")}</li> : null}
