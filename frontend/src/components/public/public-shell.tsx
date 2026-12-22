@@ -210,7 +210,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
   const footerCols: [string, [string, string][]][] = [
     [t.products, productItems],
     [t.solutions, solutionItems],
-    [t.services, [[t.services, "/services"], [t.security, "/security"], [t.help, "/help"]]],
+    [t.services, [[t.services, "/services"], [t.pricing, "/pricing"], [t.security, "/security"], [t.help, "/help"]]],
     [ar ? "الشركة" : "Company", [[t.privacy, "/privacy"], [t.terms, "/terms"], [t.signIn, "/auth/login"], [t.create, "/auth/signup"]]],
   ];
 
@@ -221,10 +221,11 @@ export function PublicShell({ children }: { children: ReactNode }) {
       <header className={`pub-header${scrolled ? " is-scrolled" : ""}`}>
         <div style={{ display: "flex", alignItems: "center", minHeight: 60, paddingInline: 24, position: "relative", gap: 16 }}>
           <Logo />
-          <nav aria-label={t.products} className="pub-desktop-nav" style={{ position: "absolute", insetInlineStart: "50%", transform: ar ? "translateX(50%)" : "translateX(-50%)", display: "flex", alignItems: "center", gap: 32 }}>
+          <nav aria-label={t.products} className="pub-desktop-nav" style={{ position: "absolute", insetInlineStart: "50%", transform: ar ? "translateX(50%)" : "translateX(-50%)", display: "flex", alignItems: "center", gap: 24 }}>
             <NavMenu label={t.products} eyebrow={t.products} items={productItems} preview={t.tagline} />
             <NavMenu label={t.solutions} eyebrow={t.solutions} items={solutionItems} preview={t.tagline} />
             <Link href="/services" className="pub-nav-link">{t.services}</Link>
+            <Link href="/pricing" className="pub-nav-link">{t.pricing}</Link>
             <Link href="/security" className="pub-nav-link">{t.security}</Link>
             <Link href="/help" className="pub-nav-link">{t.help}</Link>
           </nav>
@@ -253,7 +254,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
         </div>
         {open && (
           <nav aria-label={t.menu} style={{ borderTop: "1px solid var(--line)", padding: "8px 24px 20px", display: "grid" }}>
-            {[...productItems, ...solutionItems, [t.services, "/services"] as [string, string], [t.security, "/security"] as [string, string], [t.help, "/help"] as [string, string], [t.signIn, "/auth/login"] as [string, string]].map(([text, href], i) => (
+            {[...productItems, ...solutionItems, [t.services, "/services"] as [string, string], [t.pricing, "/pricing"] as [string, string], [t.security, "/security"] as [string, string], [t.help, "/help"] as [string, string], [t.signIn, "/auth/login"] as [string, string]].map(([text, href], i) => (
               <Link key={href + i} href={href} onClick={() => setOpen(false)} style={{ padding: "14px 2px", fontWeight: 500, fontSize: 16, borderBottom: "1px solid var(--line)" }}>
                 {text}
               </Link>

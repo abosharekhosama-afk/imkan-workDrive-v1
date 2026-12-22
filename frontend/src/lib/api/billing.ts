@@ -199,8 +199,12 @@ export const updateBillingSettings = (body: unknown) =>
   });
 
 export const usd = (minor: number) => `$${(minor / 100).toFixed(2)}`;
+export const storageGbLabel = (gbValue: number) =>
+  gbValue >= 1024
+    ? `${(gbValue / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} TB`
+    : `${gbValue.toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
 export const gb = (bytes: string | null) =>
-  bytes === null ? "∞" : `${(Number(BigInt(bytes)) / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
+  bytes === null ? "∞" : storageGbLabel(Number(BigInt(bytes)) / 1024 ** 3);
 
 export async function fileToReceipt(file: File) {
   const buffer = await file.arrayBuffer();
