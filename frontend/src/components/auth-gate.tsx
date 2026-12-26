@@ -9,6 +9,7 @@ import {
   buildAuthLoginNextPath,
   persistBrowserAccessToken,
   readBrowserAccessToken,
+  browserAccessTokenToKeep,
   authGatePhase,
   readOAuthResumeToken,
   restoreBrowserAccessTokenAfterOAuth,
@@ -96,14 +97,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
             // Never fall back to /auth/me with the same token that just 401'd.
             const status = error instanceof SessionCheckError ? error.status : (error as { status?: number })?.status;
             if (status === 401) throw error;
-            return me(token);
+            const latest = readBrowserAccessToken(localStorage, document.cookie);
+            return me(browserAccessTokenToKeep(latest, token));
           });
 
       loadUser()
         .then((user) => {
           if (cancelled) return;
           localStorage.setItem("workdrive_user", JSON.stringify(user));
-          try { persistBrowserAccessToken(token); } catch { /* noop */ }
+          // Bootstrap may have refreshed the access token. Writing the token
+          // captured at mount would put the expired value back and drop the session.
+          try {
+            const latest = readBrowserAccessToken(localStorage, document.cookie);
+            persistBrowserAccessToken(browserAccessTokenToKeep(latest, token));
+          } catch { /* noop */ }
           logAuthGate("auth_state_restored", buildAuthGateDiagnostic({
             stage: "auth_state_restored",
             hasAccessToken: true,

@@ -63,13 +63,21 @@ export class FoldersController {
     @Query('offset') offset?: string,
     @Query('sortField') sortField?: string,
     @Query('sortDir') sortDir?: string,
+    @Query('aggregates') aggregates?: string,
   ) {
-    return this.folders.listContents(user, undefined, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir });
+    return this.folders.listContents(user, undefined, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir, deferAggregates: aggregates === 'defer' });
   }
 
   @Get('tree')
   tree(@CurrentUser() user: AccessTokenPayload) {
     return this.folders.listAccessibleTree(user);
+  }
+
+  @IntegrationKeyAccess('folders:read', { kind: 'unrootedOnly' })
+  @Get('aggregates')
+  aggregates(@CurrentUser() user: AccessTokenPayload, @Query('ids') ids?: string) {
+    const list = String(ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    return this.folders.aggregatesFor(user, list);
   }
 
   @IntegrationKeyAccess('folders:read', { kind: 'folderParam', param: 'id' })
@@ -92,8 +100,9 @@ export class FoldersController {
     @Query('offset') offset?: string,
     @Query('sortField') sortField?: string,
     @Query('sortDir') sortDir?: string,
+    @Query('aggregates') aggregates?: string,
   ) {
-    const result = await this.folders.getById(user, id, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir });
+    const result = await this.folders.getById(user, id, { type, status, ownerId, date, dateField, dateFrom, dateTo, query, dataTemplateId, criteria, cursor, limit, offset, sortField, sortDir, deferAggregates: aggregates === 'defer' });
     void this.recent
       .record(user, ResourceType.FOLDER, id, AccessAction.VIEW)
       .catch(() => undefined);
