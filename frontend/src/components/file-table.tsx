@@ -91,6 +91,8 @@ interface FileTableProps {
   onComment?: (resourceType: "FILE" | "FOLDER", resourceId: string, resourceName: string, mimeType?: string, size?: number) => void;
   onVersionHistory?: (resourceType: "FILE" | "FOLDER", resourceId: string, resourceName: string, mimeType?: string, size?: number) => void;
   onOpen?: (resourceType: "FILE" | "FOLDER", resourceId: string, resourceName: string) => void;
+  /** Starts folder navigation and its loader before the route changes. */
+  onOpenFolder?: (folderId: string) => void;
   onMove?: (resourceType: "FILE" | "FOLDER", resourceId: string, resourceName: string) => void;
   onCopy?: (resourceType: "FILE" | "FOLDER", resourceId: string, resourceName: string) => void;
   onDropMove?: (resourceType: "FILE" | "FOLDER", resourceId: string, destinationFolderId: string) => void;
@@ -142,6 +144,7 @@ export function FileTable({
   onComment,
   onVersionHistory,
   onOpen,
+  onOpenFolder,
   onMove,
   onDropMove,
   onCopy,
@@ -512,7 +515,16 @@ export function FileTable({
                 />
               </td>
               <td className="max-w-[18rem] px-2">
-                <Link href={`/files/${folder.id}`} className="imkan-focusable inline-flex max-w-full items-center gap-4 rounded-sm">
+                <Link
+                  href={`/files/${folder.id}`}
+                  className="imkan-focusable inline-flex max-w-full items-center gap-4 rounded-sm"
+                  onClick={(event) => {
+                    if (!onOpenFolder) return;
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    onOpenFolder(folder.id);
+                  }}
+                >
                   <FileIcon kind="folder" label={label("files.type.folder")} />
                   <span className="min-w-0">
                     <span className="wd-list-name flex min-w-0 items-center gap-1">
@@ -526,7 +538,7 @@ export function FileTable({
               </td>
               <td className="wd-list-meta whitespace-nowrap px-3">{folder.ownerName ? label("files.modifiedByLine").replace("{date}", formatDate(folderDate(folder.id))).replace("{name}", folder.ownerName) : formatDate(folderDate(folder.id))}</td>
               {colOn("timeCreated") ? <td className="wd-list-meta whitespace-nowrap px-3">{formatDate(folder.updatedAt)}</td> : null}
-              <td className="wd-list-meta whitespace-nowrap px-3">{formatSize(folderSizes?.get(folder.id) ?? 0)}</td>
+              <td className="wd-list-meta whitespace-nowrap px-3">{folderSizes?.has(folder.id) ? formatSize(folderSizes.get(folder.id)) : "–"}</td>
               {colOn("type") ? <td className="wd-list-meta whitespace-nowrap px-3">{label("files.type.folder")}</td> : null}
               {colOn("extension") ? <td className="wd-list-meta whitespace-nowrap px-3">{"–"}</td> : null}
               <td className="px-3 py-2 text-end" onClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>

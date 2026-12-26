@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   authCheckRetryDelayMs,
   buildAuthLoginNextPath,
+  browserAccessTokenToKeep,
   readBrowserAccessToken,
   readCookieAccessToken,
   shouldEndImkanSession,
@@ -44,6 +45,11 @@ test("cookie wins over stale legacy localStorage keys", () => {
     },
   };
   assert.equal(readBrowserAccessToken(storage, "workdrive_access_token=current-token"), "current-token");
+});
+
+test("a refreshed access token is kept instead of the token captured at mount", () => {
+  assert.equal(browserAccessTokenToKeep("fresh-token", "expired-token"), "fresh-token");
+  assert.equal(browserAccessTokenToKeep(null, "expired-token"), "expired-token");
 });
 
 test("transient auth failures retry with backoff before giving up", () => {

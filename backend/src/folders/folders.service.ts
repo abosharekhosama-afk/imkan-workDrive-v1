@@ -134,13 +134,18 @@ export class FoldersService {
     }
     const directSize=new Map<string,number>(); const directUpdated=new Map<string,string|null>();
     if(visited.size>0){
-      const files=await this.prisma.file.findMany({where:{orgId,folderId:{in:[...visited]},deletedAt:null},select:{folderId:true,size:true,updatedAt:true}});
-      for(const f of files){
-        const folderId=f.folderId; if(!folderId) continue;
-        directSize.set(folderId,(directSize.get(folderId)??0)+Number(f.size??0));
-        const iso=typeof f.updatedAt==='string'?f.updatedAt:new Date(f.updatedAt).toISOString();
-        const prev=directUpdated.get(folderId) ?? null;
-        if(!prev||iso>prev) directUpdated.set(folderId,iso);
+      // One grouped row per folder. Loading every file in the subtree used to
+      // hold the listing until the whole tree had been read into memory.
+      const grouped=await this.prisma.file.groupBy({
+        by:['folderId'],
+        where:{orgId,folderId:{in:[...visited]},deletedAt:null},
+        _sum:{size:true},
+        _max:{updatedAt:true},
+      });
+      for(const row of grouped){
+        const folderId=row.folderId; if(!folderId) continue;
+        directSize.set(folderId,Number(row._sum.size??0));
+        if(row._max.updatedAt) directUpdated.set(folderId,new Date(row._max.updatedAt).toISOString());
       }
     }
     const total=new Map<string,number>(); const latest=new Map<string,string|null>();
@@ -296,6 +301,7 @@ export class FoldersService {
     query?: string;
     sortField?: string;
     sortDir?: string;
+    deferAggregates?: boolean;
   } & ListingPageQuery = {}, internal: { parentAccessChecked?: boolean } = {}) {
     if (parentId && !internal.parentAccessChecked) {
       const parent = await this.prisma.folder.findFirst({
@@ -458,8 +464,24 @@ export class FoldersService {
     // returned (previously every visible folder's whole subtree was
     // walked even when the caller asked for one page).
     const page = applyListingPage(visibleFolders, visibleFiles, filters);
+    // Names and rows can return before subtree sizes. The browser asks for
+    // sizes after the listing is on screen.
+    if (filters.deferAggregates) {
+      return { ...page, folderSizes: {}, folderUpdatedAt: {} };
+    }
     const aggregates = await this.folderTreeAggregates(page.folders.map((folder) => folder.id), user.org_id);
     return { ...page, ...aggregates };
+  }
+
+  async aggregatesFor(user: AccessTokenPayload, ids: string[]) {
+    const unique = [...new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 50);
+    if (unique.length === 0) return { folderSizes: {}, folderUpdatedAt: {} };
+    const readable = await this.effective.canReadMany(
+      user,
+      unique.map((id) => ({ resourceType: ResourceType.FOLDER, resourceId: id })),
+    );
+    const allowed = unique.filter((id) => readable.get(`FOLDER:${id}`));
+    return this.folderTreeAggregates(allowed, user.org_id);
   }
 
   async getById(user: AccessTokenPayload, id: string, filters: Parameters<FoldersService['listContents']>[2] = {}) {
@@ -481,7 +503,9 @@ export class FoldersService {
         _sum: { size: true },
         where: { orgId: user.org_id, folderId: id, deletedAt: null, status: 'ACTIVE' },
       }),
-      this.folderTreeAggregates([id], user.org_id).catch(() => null),
+      filters.deferAggregates
+        ? Promise.resolve(null)
+        : this.folderTreeAggregates([id], user.org_id).catch(() => null),
     ]);
     let storageUsedBytes = Number(sizeAggregate._sum.size ?? 0);
     if (typeof nested?.folderSizes?.[id] === 'number') {

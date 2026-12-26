@@ -17,6 +17,7 @@ export type ContentFilters = {
   cursor?: string;
   sortField?: string;
   sortDir?: string;
+  aggregates?: "defer";
 };
 function withFilters(path: string, filters?: ContentFilters) {
   if (!filters) return path;
@@ -41,6 +42,12 @@ export function listRootContents(filters?: ContentFilters): Promise<FolderConten
 
 export function getFolder(id: string, filters?: ContentFilters): Promise<FolderDetail> {
   return apiRequest<FolderDetail>(withFilters(`/folders/${id}`, filters));
+}
+
+export function getFolderAggregates(ids: string[]): Promise<{ folderSizes: Record<string, number>; folderUpdatedAt: Record<string, string | null> }> {
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
+  if (unique.length === 0) return Promise.resolve({ folderSizes: {}, folderUpdatedAt: {} });
+  return apiRequest(`/folders/aggregates?ids=${encodeURIComponent(unique.join(","))}`);
 }
 
 

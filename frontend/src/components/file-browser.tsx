@@ -13,7 +13,8 @@ import { FileGridView } from "./file-grid-view";
 import { FileTable } from "./file-table";
 import { loadPrefs, PREFS_EVENT } from "../lib/preferences-store";
 import { useLocale } from "./locale-provider";
-import { bulkTrashFolders, createFolder, deleteFolder, getFolder, listRootContents, renameFolder, moveFolder, copyFolder } from "../lib/api/folders";
+import { bulkTrashFolders, createFolder, deleteFolder, getFolder, getFolderAggregates, listRootContents, renameFolder, moveFolder, copyFolder } from "../lib/api/folders";
+import { getCurrentUserTeamFolderRole } from "../lib/api/team-folders";
 import { bulkTrashFiles, downloadFilesArchive, renameFile, requestDownload, trashFile, moveFile, copyFile, getFileDetails, runFileControl, type FileControlAction } from "../lib/api/files";
 import { triggerDownload } from "../lib/api/download";
 import { addFavorite, listFavorites, removeFavorite } from "../lib/api/favorites";
@@ -134,6 +135,10 @@ export function FileBrowser({
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [folderName, setFolderName] = useState<string | undefined>();
   const [teamFolderId, setTeamFolderId] = useState<string | null>(null);
+  const [effectiveRole, setEffectiveRole] = useState<string | undefined>(role);
+  // Team-folder actions stay locked until the browser resolves the role.
+  // The folder page no longer waits on a server role lookup.
+  const [permissionsReady, setPermissionsReady] = useState(!folderId || Boolean(role));
   const [dataTemplates, setDataTemplates] = useState<DataTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState("");
@@ -225,6 +230,9 @@ export function FileBrowser({
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [sortField, setSortField] = useState<ColumnKey>("name");
+  // The saved sort is applied after mount. Fetching before that issued one
+  // listing for the default order and another for the saved order.
+  const [sortReady, setSortReady] = useState(false);
   const sortRef = useRef({ field: "name" as ColumnKey, dir: "desc" as SortDir });
   sortRef.current = { field: sortField, dir: sortDir };
   const loadedSortRef = useRef<string | null>(null);
@@ -245,6 +253,7 @@ export function FileBrowser({
       if (prefs.defaultSort === "name") setSortField("name");
       else if (prefs.defaultSort === "timeCreated") setSortField("timeCreated");
       else setSortField("lastModified");
+      setSortReady(true);
     }
     applyFromPrefs();
     window.addEventListener(PREFS_EVENT, applyFromPrefs);
@@ -296,6 +305,15 @@ export function FileBrowser({
   useEffect(() => { const value = searchParams.get("dataTemplate") || ""; setAdvancedFilter((current) => current.dataTemplateId === value ? current : { ...current, dataTemplateId: value }); }, [searchParams]);
   const owners = useMemo(() => { const map = new Map<string,{id:string;name:string|null;email:string}>(); for (const f of files) if (f.ownerId && !map.has(f.ownerId)) map.set(f.ownerId,{id:f.ownerId,name:f.ownerName??null,email:f.ownerEmail??""}); return [...map.values()]; }, [files]);
 
+  const fillFolderAggregates = (folderIds: string[], generation: number) => {
+    if (folderIds.length === 0) return;
+    void getFolderAggregates(folderIds).then((aggregates) => {
+      if (generation !== listingGenerationRef.current) return;
+      setFolderSizes((prev) => new Map([...prev, ...Object.entries(aggregates.folderSizes ?? {})]));
+      setFolderUpdatedAt((prev) => new Map([...prev, ...Object.entries(aggregates.folderUpdatedAt ?? {})]));
+    }).catch(() => undefined);
+  };
+
   const applyContents = (contents: { folders: FolderRecord[]; files: FileRecord[]; folderSizes?: Record<string, number> | null; folderUpdatedAt?: Record<string, string | null> | null; has_more?: boolean; next_cursor?: string | null }, page?: ListingPagination) => {
     setFolders(mapFolderRecords(contents.folders));
     setFiles(mapFileRecords(contents.files));
@@ -339,8 +357,13 @@ export function FileBrowser({
     return () => window.removeEventListener("workdrive:open-labels", onOpenLabels as EventListener);
   }, []);
 
-  const canMutate = canMutateContent(role, readOnly);
-  const canShare = canShareContent(role, readOnly);
+  const canMutate = permissionsReady && canMutateContent(effectiveRole, readOnly);
+  const canShare = permissionsReady && canShareContent(effectiveRole, readOnly);
+
+  useEffect(() => {
+    setEffectiveRole(role);
+    setPermissionsReady(!folderId || Boolean(role));
+  }, [folderId, role]);
 
   const openShare = useCallback((target: { type: "FILE" | "FOLDER"; id: string; name?: string }, mode: ShareLaunchMode = "link") => {
     if (!canShare) return;
@@ -494,6 +517,7 @@ export function FileBrowser({
         sortField: sortRef.current.field,
         sortDir: sortRef.current.dir,
         limit: FILES_INITIAL_PAGE_SIZE,
+        aggregates: "defer" as const,
       } as const;
       loadedSortRef.current = `${sortRef.current.field}|${sortRef.current.dir}`;
       pageContextRef.current = {
@@ -528,6 +552,7 @@ export function FileBrowser({
           loadedViewKeyRef.current = viewKey;
           setLoading(false);
           showedStale = true;
+          void fillFolderAggregates(stale.folders.map((folder) => folder.id), listingGenerationRef.current);
         }
       }
       if (!showedStale && loadedViewKeyRef.current !== viewKey) setLoading(true);
@@ -582,11 +607,30 @@ export function FileBrowser({
         } as typeof contents;
         setFolderName(undefined);
         setTeamFolderId(null);
+        setEffectiveRole(role);
+        setPermissionsReady(true);
       } else if (folderId) {
         const detail = await getFolder(folderId, filterOpts);
         contents = detail;
         setFolderName(detail.name);
         setTeamFolderId(detail.teamFolderId ?? null);
+        if (detail.teamFolderId && !role) {
+          setPermissionsReady(false);
+          const teamFolderIdForRole = detail.teamFolderId;
+          void getCurrentUserTeamFolderRole(teamFolderIdForRole).then((nextRole) => {
+            if (generation !== listingGenerationRef.current) return;
+            setEffectiveRole(nextRole ?? undefined);
+            // A missing role must not unlock team-folder edits.
+            setPermissionsReady(Boolean(nextRole));
+          }).catch(() => {
+            if (generation !== listingGenerationRef.current) return;
+            setEffectiveRole(undefined);
+            setPermissionsReady(false);
+          });
+        } else {
+          setEffectiveRole(role);
+          setPermissionsReady(true);
+        }
       } else {
         // Root view: one bootstrap call covers listing + favorites when no filters.
         if (willUseBootstrap) {
@@ -610,6 +654,8 @@ export function FileBrowser({
         }
         setFolderName(undefined);
         setTeamFolderId(null);
+        setEffectiveRole(role);
+        setPermissionsReady(true);
       }
 
       if (generation !== listingGenerationRef.current) return;
@@ -622,6 +668,7 @@ export function FileBrowser({
       setLoading(false);
 
       // Secondary enrichment — must not delay first paint.
+      void fillFolderAggregates(contents.folders.map((folder) => folder.id), generation);
       void favoritesPromise;
       void refreshWorkflowStatuses(contents).catch(() => undefined);
       setMarksTick((tick) => tick + 1);
@@ -684,8 +731,9 @@ export function FileBrowser({
       if (ctx.generation !== listingGenerationRef.current) return;
       setFolders((prev) => appendPageItems(prev, mapFolderRecords(next.folders)));
       setFiles((prev) => appendPageItems(prev, mapFileRecords(next.files)));
-      if (next.folderSizes) setFolderSizes((prev) => new Map([...prev, ...Object.entries(next.folderSizes!)]));
-      if (next.folderUpdatedAt) setFolderUpdatedAt((prev) => new Map([...prev, ...Object.entries(next.folderUpdatedAt!)]));
+      if (next.folderSizes && Object.keys(next.folderSizes).length > 0) setFolderSizes((prev) => new Map([...prev, ...Object.entries(next.folderSizes!)]));
+      if (next.folderUpdatedAt && Object.keys(next.folderUpdatedAt).length > 0) setFolderUpdatedAt((prev) => new Map([...prev, ...Object.entries(next.folderUpdatedAt!)]));
+      void fillFolderAggregates(next.folders.map((folder) => folder.id), ctx.generation);
       paginationRef.current = nextPagination;
       setPagination(nextPagination);
       void refreshWorkflowStatuses(next, true).catch(() => undefined);
@@ -869,8 +917,9 @@ export function FileBrowser({
     // (and compete with) the slowest request on the page; the list loads
     // once the param is stripped below.
     if (openFileId && loadedViewKeyRef.current === null) return;
+    if (!sortReady) return;
     void load({ swr: true });
-  }, [load, routeQuery, openFileId]);
+  }, [load, routeQuery, openFileId, sortReady]);
 
   useEffect(() => {
     if (!openFileId) return;
@@ -1029,9 +1078,22 @@ export function FileBrowser({
     else { await addFavorite(type, id); setFavoriteIds((current) => new Set(current).add(id)); }
   };
 
+  const openFolderRoute = useCallback((id: string) => {
+    if (!id || id === folderId) return;
+    // Paint the loader on this screen immediately. Waiting for the next
+    // route used to freeze the current folder until its replacement arrived.
+    listingGenerationRef.current += 1;
+    setLoading(true);
+    setFolders([]);
+    setFiles([]);
+    setError(null);
+    router.prefetch(`/files/${id}`);
+    router.push(`/files/${id}`);
+  }, [folderId, router]);
+
   const handleOpen = (type: "FILE" | "FOLDER", id: string, name: string) => {
     if (type === "FOLDER") {
-      router.push(`/files/${id}`);
+      openFolderRoute(id);
     } else {
       onPreview("FILE", id, name);
     }
@@ -1102,9 +1164,8 @@ export function FileBrowser({
   // `workdrive:tree-open` CustomEvent). Guarded: no redundant navigation when
   // the target folder is already the current one.
   const handleOpenFolder = useCallback((targetId: string) => {
-    if (!targetId || targetId === folderId) return;
-    router.push(`/files/${targetId}`);
-  }, [folderId, router]);
+    openFolderRoute(targetId);
+  }, [openFolderRoute]);
 
   const handleSelectionAction = useCallback((key: SelectionBarActionKey) => {
     const single = resolveSelectedResource(selectedIds, filteredContents.folders, filteredContents.files);
@@ -1407,7 +1468,7 @@ export function FileBrowser({
           canShare={canShare}
           folderSizes={folderSizes}
           folderUpdatedAt={folderUpdatedAt}
-          onOpenFolder={(folderId) => router.push(`/files/${folderId}`)}
+          onOpenFolder={handleOpenFolder}
           onPreview={(file) => void onPreview("FILE", file.id, file.name, file.mimeType ?? undefined, file.size ?? undefined)}
           onComment={(file) => void onPreview("FILE", file.id, file.name, file.mimeType ?? undefined, file.size ?? undefined, "comments")}
           onShare={(type, id, mode) => {
@@ -1444,6 +1505,7 @@ export function FileBrowser({
           onComment={(type, id, name, mimeType, size) => void onPreview(type, id, name, mimeType, size, "comments")}
           onVersionHistory={onVersionHistory}
           onOpen={handleOpen}
+          onOpenFolder={handleOpenFolder}
           onMove={handleMove}
           onCopy={(type, id, name) => setCopyTarget({ type, id, name })}
           onDropMove={(type, id, destinationFolderId) => { if (type === "FILE") void moveFile(id, destinationFolderId).then(load); else void moveFolder(id, destinationFolderId).then(load); }}

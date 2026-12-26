@@ -85,8 +85,8 @@ export function InspectorPanel() {
       const folder = selected.folder;
       const parentId = folder.parentId ?? null;
       Promise.all([
-        getFolder(id).catch(() => null),
-        parentId ? getFolder(parentId).then((row) => row.name).catch(() => null) : Promise.resolve(null),
+        getFolder(id, { aggregates: "defer" }).catch(() => null),
+        parentId ? getFolder(parentId, { aggregates: "defer", limit: 1 }).then((row) => row.name).catch(() => null) : Promise.resolve(null),
         listLabelsForResource("FOLDER", id).catch(() => [] as WorkspaceLabel[]),
       ]).then(([detail, location, workspaceLabels]) => {
         if (cancel) return;
