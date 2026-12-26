@@ -93,7 +93,7 @@ export function ActionToolbar({
     if (Object.prototype.hasOwnProperty.call(childMap, folderId)) return;
     treeFetchingRef.current.add(folderId);
     try {
-      const detail = await getFolder(folderId);
+      const detail = await getFolder(folderId, { aggregates: "defer" });
       setChildMap((prev) => (
         Object.prototype.hasOwnProperty.call(prev, folderId) ? prev : { ...prev, [folderId]: detail.folders ?? [] }
       ));

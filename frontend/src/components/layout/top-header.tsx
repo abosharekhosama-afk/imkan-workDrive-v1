@@ -151,7 +151,7 @@ export function TopHeader({ adminMode = false }: { adminMode?: boolean }) {
           if (id) candidate = await getTeamFolder(decodeURIComponent(id));
         } else if (isFolderRoute && scope.folderId) {
           const { getFolder } = await import('../../lib/api/folders');
-          const folder = await getFolder(scope.folderId);
+          const folder = await getFolder(scope.folderId, { aggregates: "defer", limit: 1 });
           if (folder.teamFolderId) candidate = await getTeamFolder(folder.teamFolderId);
         }
         if (!live) return;

@@ -230,6 +230,9 @@ export function FileBrowser({
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [sortField, setSortField] = useState<ColumnKey>("name");
+  // The saved sort is applied after mount. Fetching before that issued one
+  // listing for the default order and another for the saved order.
+  const [sortReady, setSortReady] = useState(false);
   const sortRef = useRef({ field: "name" as ColumnKey, dir: "desc" as SortDir });
   sortRef.current = { field: sortField, dir: sortDir };
   const loadedSortRef = useRef<string | null>(null);
@@ -250,6 +253,7 @@ export function FileBrowser({
       if (prefs.defaultSort === "name") setSortField("name");
       else if (prefs.defaultSort === "timeCreated") setSortField("timeCreated");
       else setSortField("lastModified");
+      setSortReady(true);
     }
     applyFromPrefs();
     window.addEventListener(PREFS_EVENT, applyFromPrefs);
@@ -913,8 +917,9 @@ export function FileBrowser({
     // (and compete with) the slowest request on the page; the list loads
     // once the param is stripped below.
     if (openFileId && loadedViewKeyRef.current === null) return;
+    if (!sortReady) return;
     void load({ swr: true });
-  }, [load, routeQuery, openFileId]);
+  }, [load, routeQuery, openFileId, sortReady]);
 
   useEffect(() => {
     if (!openFileId) return;
