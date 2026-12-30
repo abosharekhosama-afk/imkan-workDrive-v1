@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -91,7 +92,18 @@ export class PlatformGuard implements CanActivate {
         user: { select: { email: true, name: true } },
       },
     });
-    let staff = await findStaff();
+    let staff: Awaited<ReturnType<typeof findStaff>>;
+    try {
+      staff = await findStaff();
+    } catch {
+      // e.g. platform_staff table not yet pushed to the production DB:
+      // a clear 503, not an opaque 500 the UI renders as generic error.
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'PLATFORM_NOT_READY',
+        message: 'Platform administration is not ready yet; the backend deploy or database push has not completed.',
+      });
+    }
     if ((!staff || staff.status !== 'ACTIVE') && this.bootstrap) {
       // Owner bootstrap re-evaluation: account/env may have been set
       // after boot. Grants only the signed-in configured email.

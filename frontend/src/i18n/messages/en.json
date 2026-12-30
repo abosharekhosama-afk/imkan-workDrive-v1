@@ -1302,5 +1302,7 @@
   "pricing.trialNote": "14-day trial, no card, then manual activation from billing.",
   "pricing.landingTitle": "Clear plans and pricing",
   "pricing.landingSub": "The same approved plan data. Paid plans start with a 14-day trial, no card.",
-  "pricing.allPlans": "All plans and pricing"
+  "pricing.allPlans": "All plans and pricing",
+  "platform.error.notReady": "Platform administration is not ready yet: the backend deploy or database update has not completed. Retry after deployment finishes.",
+  "platform.partial": "Some dashboard data could not load; what is shown is partial."
 }

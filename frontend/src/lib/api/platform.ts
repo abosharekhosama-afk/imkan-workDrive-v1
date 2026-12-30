@@ -40,6 +40,8 @@ export type PlatformDashboard = {
     usedBytes: string;
     limitBytes: string;
   }[];
+  partial?: boolean;
+  failedSections?: string[];
 };
 
 export type PlatformStaffRow = {

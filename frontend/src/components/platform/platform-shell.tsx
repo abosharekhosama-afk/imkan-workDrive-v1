@@ -57,7 +57,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
   const appearance = useAppearance();
   const pathname = usePathname();
   const [me, setMe] = useState<PlatformMe | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "forbidden" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "forbidden" | "error" | "notReady">("loading");
   const [impersonation, setImpersonation] = useState<OpsImpersonation["active"]>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -82,6 +82,9 @@ export function PlatformShell({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
           setState("forbidden");
+        } else if (error instanceof ApiError && (error.status === 503 || error.status === 404 || error.status === 405 || error.status === 501)) {
+          // Backend not deployed / platform tables not pushed yet.
+          setState("notReady");
         } else {
           setState("error");
         }
@@ -288,9 +291,9 @@ export function PlatformShell({ children }: { children: ReactNode }) {
             ) : null}
             {state === "loading" ? (
               <PlatformShimmer variant="kpis" />
-            ) : state === "error" || !me ? (
+            ) : state === "error" || state === "notReady" || !me ? (
               <div className="wdp-state">
-                <p>{label("platform.error")}</p>
+                <p>{label(state === "notReady" ? "platform.error.notReady" : "platform.error")}</p>
                 <button
                   className="wdp-btn wdp-btn-ghost"
                   type="button"
