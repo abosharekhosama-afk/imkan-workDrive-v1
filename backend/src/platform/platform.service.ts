@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -65,6 +66,8 @@ function requireReason(reason: unknown): string {
 
 @Injectable()
 export class PlatformService {
+  private readonly logger = new Logger(PlatformService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** All platform reads/writes are cross-organization by design. */
@@ -84,48 +87,48 @@ export class PlatformService {
 
   async dashboard() {
     return this.crossOrg(async () => {
-      const [
-        organizationsTotal,
-        usersTotal,
-        filesTotal,
-        quotaAgg,
-        recent,
-        largest,
-      ] = await Promise.all([
-        this.prisma.organization.count(),
-        this.prisma.user.count(),
-        this.prisma.file.count({ where: { deletedAt: null } }),
-        this.prisma.storageQuota.aggregate({
-          _sum: { usedBytes: true, quotaBytes: true },
-        }),
-        this.prisma.organization.findMany({
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: ORG_SELECT,
-        }),
-        this.prisma.storageQuota.findMany({
-          orderBy: { usedBytes: 'desc' },
-          take: 5,
-          select: {
-            usedBytes: true,
-            quotaBytes: true,
-            organization: { select: { id: true, name: true } },
-          },
-        }),
+      // Each section settles independently: one failing query on the
+      // production engine (TiDB dialect, a table/column not yet pushed,
+      // an aggregate shape) must not blank the whole dashboard. Failed
+      // sections return empty/zero with partial=true and are logged
+      // server-side with the real error for diagnosis.
+      const settle = async <T,>(name: string, fn: () => Promise<T>, fallback: T): Promise<{ value: T; failed: boolean }> => {
+        try {
+          return { value: await fn(), failed: false };
+        } catch (error) {
+          this.logger.error(
+            `Platform dashboard section "${name}" failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return { value: fallback, failed: true };
+        }
+      };
+      const [organizations, users, files, quota, recent, largest] = await Promise.all([
+        settle('organizationsTotal', () => this.prisma.organization.count(), 0),
+        settle('usersTotal', () => this.prisma.user.count(), 0),
+        settle('filesTotal', () => this.prisma.file.count({ where: { deletedAt: null } }), 0),
+        settle('storageAggregate', () => this.prisma.storageQuota.aggregate({ _sum: { usedBytes: true, quotaBytes: true } }), { _sum: { usedBytes: null, quotaBytes: null } }),
+        settle('recentOrganizations', () => this.prisma.organization.findMany({ orderBy: { createdAt: 'desc' }, take: 5, select: ORG_SELECT }), [] as OrgRow[]),
+        settle('largestStorage', () => this.prisma.storageQuota.findMany({ orderBy: { usedBytes: 'desc' }, take: 5, select: { usedBytes: true, quotaBytes: true, organization: { select: { id: true, name: true } } } }), [] as { usedBytes: bigint; quotaBytes: bigint; organization: { id: string; name: string } }[]),
       ]);
+      const failedSections = [
+        ['organizationsTotal', organizations], ['usersTotal', users], ['filesTotal', files],
+        ['storageAggregate', quota], ['recentOrganizations', recent], ['largestStorage', largest],
+      ].filter(([, r]) => (r as { failed: boolean }).failed).map(([n]) => n as string);
       return {
-        organizationsTotal,
-        usersTotal,
-        filesTotal,
-        storageUsedBytes: (quotaAgg._sum.usedBytes ?? 0n).toString(),
-        storageLimitBytes: (quotaAgg._sum.quotaBytes ?? 0n).toString(),
-        recentOrganizations: recent.map((o) => orgSummary(o)),
-        largestStorageOrganizations: largest.map((q) => ({
+        organizationsTotal: organizations.value,
+        usersTotal: users.value,
+        filesTotal: files.value,
+        storageUsedBytes: (quota.value._sum.usedBytes ?? 0n).toString(),
+        storageLimitBytes: (quota.value._sum.quotaBytes ?? 0n).toString(),
+        recentOrganizations: recent.value.map((o) => orgSummary(o)),
+        largestStorageOrganizations: largest.value.map((q) => ({
           id: q.organization.id,
           name: q.organization.name,
           usedBytes: q.usedBytes.toString(),
           limitBytes: q.quotaBytes.toString(),
         })),
+        partial: failedSections.length > 0,
+        failedSections,
       };
     });
   }

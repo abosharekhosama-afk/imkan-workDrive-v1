@@ -449,3 +449,43 @@ describe('owner bootstrap on authenticated platform access', () => {
     expect((request.platformStaff as { role: string }).role).toBe('PLATFORM_OWNER');
   });
 });
+
+describe('platform dashboard partial data', () => {
+  it('one failing section does not blank the dashboard', async () => {
+    const prisma = {
+      organization: {
+        count: jest.fn(async () => 3),
+        findMany: jest.fn(async () => []),
+      },
+      user: { count: jest.fn(async () => 5) },
+      file: { count: jest.fn(async () => { throw new Error('TiDB dialect boom'); }) },
+      storageQuota: {
+        aggregate: jest.fn(async () => ({ _sum: { usedBytes: 10n, quotaBytes: 100n } })),
+        findMany: jest.fn(async () => []),
+      },
+    };
+    const service = new PlatformService(prisma as never);
+    const result = await service.dashboard();
+    expect(result.organizationsTotal).toBe(3);
+    expect(result.usersTotal).toBe(5);
+    expect(result.filesTotal).toBe(0);
+    expect(result.storageUsedBytes).toBe('10');
+    expect(result.partial).toBe(true);
+    expect(result.failedSections).toEqual(['filesTotal']);
+  });
+
+  it('guard returns 503 PLATFORM_NOT_READY when platform tables are missing', async () => {
+    const prisma = {
+      platformStaff: {
+        findUnique: jest.fn(async () => { throw new Error('Table platform_staff does not exist'); }),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+      },
+    };
+    const reflector = { getAllAndOverride: jest.fn(() => 'read') } as unknown as Reflector;
+    const guard = new PlatformGuard(prisma as never, reflector);
+    const { ctx } = contextWith({ sub: 'user-1' });
+    await expect(guard.canActivate(ctx)).rejects.toMatchObject({
+      response: { code: 'PLATFORM_NOT_READY' },
+    });
+  });
+});

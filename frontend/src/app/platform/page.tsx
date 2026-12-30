@@ -15,8 +15,10 @@ export default function PlatformDashboardPage() {
   const [data, setData] = useState<PlatformDashboard | null>(null);
   const [failed, setFailed] = useState(false);
 
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     getPlatformDashboard()
       .then((value) => {
         if (!cancelled) setData(value);
@@ -27,7 +29,7 @@ export default function PlatformDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const num = (value: number) =>
     new Intl.NumberFormat(locale === "ar" ? "ar" : "en").format(value);
@@ -42,7 +44,7 @@ export default function PlatformDashboardPage() {
           <button
             className="wdp-btn wdp-btn-ghost"
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => setReloadKey((k) => k + 1)}
           >
             {label("platform.retry")}
           </button>
@@ -51,6 +53,14 @@ export default function PlatformDashboardPage() {
         <PlatformShimmer variant="kpis" />
       ) : (
         <>
+          {data.partial ? (
+            <div className="wdp-banner" role="alert">
+              <span>{label("platform.partial")}</span>
+              <button className="wdp-btn wdp-btn-ghost" type="button" onClick={() => setReloadKey((k) => k + 1)}>
+                {label("platform.retry")}
+              </button>
+            </div>
+          ) : null}
           <section className="wdp-kpis">
             <div className="wdp-kpi">
               <span>{label("platform.kpi.organizations")}</span>
