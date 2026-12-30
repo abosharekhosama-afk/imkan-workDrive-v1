@@ -1,3 +1,4 @@
+import { createServer, request } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { compressionMiddleware } from './compression.middleware';
 
@@ -75,5 +76,37 @@ describe('compressionMiddleware', () => {
     await run({ method: 'GET', headers: { 'accept-encoding': 'gzip' } }, res, '{"ok":true}');
     expect(res.getHeader('content-encoding')).toBeUndefined();
     expect(res.body.toString()).toBe('{"ok":true}');
+  });
+
+  it('does not throw when the client abort ends a response whose headers were already sent', async () => {
+    const payload = JSON.stringify({ ok: true, pad: 'x'.repeat(2000) });
+    const server = createServer((req, res) => {
+      compressionMiddleware(req, res, () => {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.write(payload);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        expect(() => res.end()).not.toThrow();
+      });
+    });
+    const port = await new Promise<number>((resolve) => {
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address();
+        resolve(typeof address === 'object' && address ? address.port : 0);
+      });
+    });
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, path: '/', headers: { 'Accept-Encoding': 'gzip' } }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+      server.closeAllConnections?.();
+    });
+    expect(status).toBe(200);
   });
 });

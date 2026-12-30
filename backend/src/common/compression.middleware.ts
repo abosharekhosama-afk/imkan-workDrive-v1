@@ -114,18 +114,31 @@ export function compressionMiddleware(
     res.end = originalEnd;
 
     const body = Buffer.concat(chunks, total);
+    const responseGone = () =>
+      Boolean((res as { destroyed?: boolean }).destroyed) || res.writableEnded;
     const sendRaw = () => {
-      if (body.length > 0 && !res.getHeader('content-length')) {
-        res.setHeader('Content-Length', String(body.length));
+      // Nest ends the response again when the browser aborts an in-flight
+      // request. Setting Content-Length after that used to crash the process.
+      if (responseGone()) {
+        callback?.();
+        return res;
       }
-      return originalEnd(body.length > 0 ? body : undefined, callback);
+      try {
+        if (!res.headersSent && body.length > 0 && !res.getHeader('content-length')) {
+          res.setHeader('Content-Length', String(body.length));
+        }
+        return originalEnd(body.length > 0 ? body : undefined, callback);
+      } catch {
+        callback?.();
+        return res;
+      }
     };
     if (total < MIN_BYTES || !shouldCompress()) {
       return sendRaw();
     }
     gzip(body, (error, compressed) => {
       // Client went away while compressing: nothing left to send to.
-      if ((res as { destroyed?: boolean }).destroyed || res.writableEnded) {
+      if (responseGone()) {
         callback?.();
         return;
       }
@@ -133,14 +146,20 @@ export function compressionMiddleware(
         sendRaw();
         return;
       }
-      res.setHeader('Content-Encoding', 'gzip');
-      res.setHeader('Content-Length', String(compressed.length));
-      const vary = String(res.getHeader('vary') ?? '');
-      if (!/\baccept-encoding\b/i.test(vary)) {
-        res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+      try {
+        if (!res.headersSent) {
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Content-Length', String(compressed.length));
+          const vary = String(res.getHeader('vary') ?? '');
+          if (!/\baccept-encoding\b/i.test(vary)) {
+            res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+          }
+          res.removeHeader('ETag');
+        }
+        originalEnd(compressed, callback);
+      } catch {
+        callback?.();
       }
-      res.removeHeader('ETag');
-      originalEnd(compressed, callback);
     });
     return res;
   }) as typeof res.end;

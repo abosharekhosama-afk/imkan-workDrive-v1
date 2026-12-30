@@ -61,6 +61,11 @@ export function readBrowserAccessToken(storage: Pick<Storage, "getItem">, cookie
   return storage.getItem("access_token") || storage.getItem("token");
 }
 
+/** Keep a token that was refreshed while the gate was validating. */
+export function browserAccessTokenToKeep(stored: string | null, fallback: string): string {
+  return stored && stored.length > 0 ? stored : fallback;
+}
+
 export function persistBrowserAccessToken(token: string): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(IMKAN_ACCESS_TOKEN_KEY, token);
